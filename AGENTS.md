@@ -28,3 +28,8 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+
+- All editable site content (text, phone number, products, prices, images, form endpoint) lives in `src/config/site.ts`; components read from it and never hard-code copy. Why: the owner is a non-programmer who edits one file.
+- Order rules (Bangladeshi mobile check, WhatsApp message, optional form endpoint) live in `src/lib/order.ts` with tests in `src/test/order.test.ts`. Why: keeps the form component presentational.

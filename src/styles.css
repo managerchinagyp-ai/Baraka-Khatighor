@@ -70,42 +70,70 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+  --color-leaf: var(--leaf);
+  --color-leaf-light: var(--leaf-light);
+  --color-whatsapp: var(--whatsapp);
+  --color-whatsapp-foreground: var(--whatsapp-foreground);
+  --color-facebook: var(--facebook);
+  --color-facebook-foreground: var(--facebook-foreground);
+  --font-sans: "Hind Siliguri", "Noto Sans Bengali", system-ui, sans-serif;
+  --shadow-soft: var(--elev-soft);
+  --shadow-lift: var(--elev-lift);
+}
+
+@utility bg-hero-veil {
+  background-image: var(--hero-veil);
 }
 
 :root {
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.129 0.042 264.695);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.129 0.042 264.695);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.129 0.042 264.695);
-  --primary: oklch(0.208 0.042 265.755);
-  --primary-foreground: oklch(0.984 0.003 247.858);
-  --secondary: oklch(0.968 0.007 247.896);
-  --secondary-foreground: oklch(0.208 0.042 265.755);
-  --muted: oklch(0.968 0.007 247.896);
-  --muted-foreground: oklch(0.554 0.046 257.417);
-  --accent: oklch(0.968 0.007 247.896);
-  --accent-foreground: oklch(0.208 0.042 265.755);
-  --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.984 0.003 247.858);
-  --border: oklch(0.929 0.013 255.508);
-  --input: oklch(0.929 0.013 255.508);
-  --ring: oklch(0.704 0.04 256.788);
+  --radius: 1rem;
+  /* Cream background, dark green text, terracotta house, leaf green accent */
+  --background: oklch(0.975 0.022 88);
+  --foreground: oklch(0.27 0.055 152);
+  --card: oklch(0.995 0.008 88);
+  --card-foreground: oklch(0.27 0.055 152);
+  --popover: oklch(0.995 0.008 88);
+  --popover-foreground: oklch(0.27 0.055 152);
+  --primary: oklch(0.55 0.15 42);
+  --primary-foreground: oklch(0.99 0.01 88);
+  --secondary: oklch(0.935 0.045 128);
+  --secondary-foreground: oklch(0.3 0.07 150);
+  --muted: oklch(0.945 0.025 88);
+  --muted-foreground: oklch(0.43 0.04 152);
+  --accent: oklch(0.935 0.045 128);
+  --accent-foreground: oklch(0.3 0.07 150);
+  --destructive: oklch(0.52 0.21 27);
+  --destructive-foreground: oklch(0.985 0.005 88);
+  --border: oklch(0.9 0.03 88);
+  --input: oklch(0.84 0.035 88);
+  --ring: oklch(0.55 0.15 42);
+  --leaf: oklch(0.56 0.15 142);
+  --leaf-light: oklch(0.68 0.16 135);
+  --whatsapp: oklch(0.52 0.15 150);
+  --whatsapp-foreground: oklch(0.99 0.01 88);
+  --facebook: oklch(0.5 0.17 262);
+  --facebook-foreground: oklch(0.99 0.01 88);
+  --elev-soft: 0 10px 30px -14px color-mix(in oklab, var(--foreground) 28%, transparent);
+  --elev-lift: 0 18px 40px -16px color-mix(in oklab, var(--foreground) 45%, transparent);
+  --hero-veil: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--background) 78%, transparent),
+    color-mix(in oklab, var(--background) 62%, transparent) 55%,
+    var(--background)
+  );
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);
   --chart-4: oklch(0.828 0.189 84.429);
   --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.984 0.003 247.858);
-  --sidebar-foreground: oklch(0.129 0.042 264.695);
-  --sidebar-primary: oklch(0.208 0.042 265.755);
-  --sidebar-primary-foreground: oklch(0.984 0.003 247.858);
-  --sidebar-accent: oklch(0.968 0.007 247.896);
-  --sidebar-accent-foreground: oklch(0.208 0.042 265.755);
-  --sidebar-border: oklch(0.929 0.013 255.508);
-  --sidebar-ring: oklch(0.704 0.04 256.788);
+  --sidebar: oklch(0.975 0.022 88);
+  --sidebar-foreground: oklch(0.27 0.055 152);
+  --sidebar-primary: oklch(0.55 0.15 42);
+  --sidebar-primary-foreground: oklch(0.99 0.01 88);
+  --sidebar-accent: oklch(0.935 0.045 128);
+  --sidebar-accent-foreground: oklch(0.3 0.07 150);
+  --sidebar-border: oklch(0.9 0.03 88);
+  --sidebar-ring: oklch(0.55 0.15 42);
 }
 
 .dark {
@@ -149,8 +177,21 @@
     border-color: var(--color-border);
   }
 
+  html {
+    scroll-padding-top: 5rem;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
+    font-family: var(--font-sans);
+    font-size: 1.0625rem;
+    line-height: 1.7;
   }
 }

@@ -38,11 +38,24 @@ export const orderSchema = z.object({
   area: required("গ্রাম/এলাকার নাম লিখুন", 200),
   items: z
     .array(
-      z.object({
-        product: z.string().min(1).max(100),
-        size: z.string().min(1).max(50),
-        quantity: z.number().int().min(1).max(99),
-      }),
+      z
+        .object({
+          product: z.string().min(1).max(100),
+          // The chosen kind of a product that comes in several (e.g. the gur types); "" when it has none.
+          type: z.string().trim().max(100).default(""),
+          typeRequired: z.boolean().default(false),
+          size: z.string().min(1).max(50),
+          quantity: z.number().int().min(1).max(99),
+        })
+        .superRefine((item, ctx) => {
+          if (item.typeRequired && !item.type) {
+            ctx.addIssue({
+              code: "custom",
+              path: ["type"],
+              message: `${item.product}-এর অন্তত একটি ধরন বেছে নিন`,
+            });
+          }
+        }),
     )
     .min(1, "অন্তত একটি পণ্য বেছে নিন")
     .max(30),
@@ -52,6 +65,37 @@ export const orderSchema = z.object({
 export type Order = z.infer<typeof orderSchema>;
 export type OrderField = keyof Order;
 export type OrderErrors = Partial<Record<OrderField, string>>;
+
+export type OrderLine = { size: string; quantity: number };
+/** product id -> chosen lines, keyed by type name ("" for products without types). */
+export type OrderSelection = Record<string, Record<string, OrderLine>>;
+
+type OrderableProduct = { id: string; name: string; types?: string[] };
+
+/** Turns what is ticked in the form into order items; a typed product with no type ticked yields an item that fails validation. */
+export function selectionToItems(products: OrderableProduct[], selection: OrderSelection) {
+  return products.flatMap((product) => {
+    const chosen = selection[product.id];
+    if (!chosen) return [];
+    if (!product.types) {
+      const line = chosen[""];
+      return line ? [{ product: product.name, type: "", typeRequired: false, ...line }] : [];
+    }
+    const lines = product.types.flatMap((type) => {
+      const line = chosen[type];
+      return line ? [{ product: product.name, type, typeRequired: true, ...line }] : [];
+    });
+    return lines.length > 0
+      ? lines
+      : [{ product: product.name, type: "", typeRequired: true, size: "—", quantity: 1 }];
+  });
+}
+
+/** "খেজুরের খাঁটি গুড় (খাঁটি পাটালি গুড়) — ১ কেজি × 2" */
+export function itemLabel(item: Order["items"][number]): string {
+  const name = item.type ? `${item.product} (${item.type})` : item.product;
+  return `${name} — ${item.size} × ${item.quantity}`;
+}
 
 export function validateOrder(
   raw: unknown,
@@ -78,7 +122,7 @@ export function buildOrderMessage(order: Order, brandName: string): string {
     `ঠিকানা: ${order.area}, থানা: ${order.thana}, জেলা: ${order.district}`,
     "",
     "পণ্য:",
-    ...order.items.map((item) => `• ${item.product} — ${item.size} × ${item.quantity}`),
+    ...order.items.map((item) => `• ${itemLabel(item)}`),
   ];
   if (order.note) lines.push("", `মন্তব্য: ${order.note}`);
   return lines.join("\n");
@@ -97,7 +141,7 @@ export async function sendOrderToEndpoint(endpoint: string, order: Order): Promi
   body.append("area", order.area);
   body.append(
     "products",
-    order.items.map((item) => `${item.product} — ${item.size} × ${item.quantity}`).join("; "),
+    order.items.map(itemLabel).join("; "),
   );
   body.append("note", order.note);
   try {

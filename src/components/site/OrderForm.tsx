@@ -1,17 +1,29 @@
 import { useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import { CircleCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { BRAND, CONTACT, FORM_ENDPOINT, ORDER, PRICES, PRODUCTS } from "@/config/site";
+import {
+  BRAND,
+  CONTACT,
+  FORM_ENDPOINT,
+  ORDER,
+  PRICES,
+  PRODUCTS,
+  type Product,
+} from "@/config/site";
 import {
   buildOrderMessage,
+  itemLabel,
+  selectionToItems,
   sendOrderToEndpoint,
   validateOrder,
   whatsAppLink,
   type OrderErrors,
+  type OrderLine,
+  type OrderSelection,
 } from "@/lib/order";
 import { WhatsAppIcon } from "./icons";
 
-export type Selection = Record<string, { size: string; quantity: number }>;
+export type Selection = OrderSelection;
 
 const fieldClass =
   "mt-1.5 block w-full rounded-xl border border-input bg-background px-4 py-3 text-base text-foreground placeholder:text-muted-foreground/70 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive";
@@ -26,6 +38,60 @@ function FieldError({ id, message }: { id: string; message: string | undefined }
   );
 }
 
+/** Size and quantity pickers for one order line; `name` labels them for screen readers. */
+function LineFields({
+  product,
+  name,
+  line,
+  onChange,
+}: {
+  product: Product;
+  name: string;
+  line: OrderLine;
+  onChange: (patch: Partial<OrderLine>) => void;
+}) {
+  return (
+    <div className="grid grid-cols-2 gap-3">
+      <label className="text-sm font-medium text-muted-foreground">
+        {ORDER.size}
+        <select
+          aria-label={`${name} ${ORDER.size}`}
+          value={line.size}
+          onChange={(e) => onChange({ size: e.target.value })}
+          className={fieldClass}
+        >
+          {product.sizes.map((size) => {
+            const price = PRICES[product.id]?.[size];
+            return (
+              <option key={size} value={size}>
+                {price ? `${size} — ${price}` : size}
+              </option>
+            );
+          })}
+        </select>
+      </label>
+      <label className="text-sm font-medium text-muted-foreground">
+        {ORDER.quantity}
+        <input
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={99}
+          aria-label={`${name} ${ORDER.quantity}`}
+          value={line.quantity}
+          onChange={(e) => {
+            const parsed = Math.trunc(Number(e.target.value));
+            onChange({
+              quantity: Number.isFinite(parsed) ? Math.min(99, Math.max(1, parsed)) : 1,
+            });
+          }}
+          className={fieldClass}
+        />
+      </label>
+    </div>
+  );
+}
+
 const emptyFields = { name: "", mobile: "", district: "", thana: "", area: "", note: "" };
 
 export function OrderForm({
@@ -37,36 +103,43 @@ export function OrderForm({
 }) {
   const [fields, setFields] = useState(emptyFields);
   const [errors, setErrors] = useState<OrderErrors>({});
-  const [sentLink, setSentLink] = useState<string | null>(null);
+  const [sent, setSent] = useState<{ link: string; items: string[] } | null>(null);
 
   const setField = (key: keyof typeof emptyFields, value: string) =>
     setFields((prev) => ({ ...prev, [key]: value }));
 
-  const toggleProduct = (id: string, firstSize: string) =>
+  const firstLine = (product: Product): OrderLine => ({
+    size: product.sizes[0] ?? "",
+    quantity: 1,
+  });
+
+  const toggleProduct = (product: Product) =>
     setSelection((prev) => {
-      if (prev[id]) {
+      if (prev[product.id]) {
         const next = { ...prev };
-        delete next[id];
+        delete next[product.id];
         return next;
       }
-      return { ...prev, [id]: { size: firstSize, quantity: 1 } };
+      return { ...prev, [product.id]: product.types ? {} : { "": firstLine(product) } };
     });
 
-  const updateProduct = (id: string, patch: Partial<{ size: string; quantity: number }>) =>
+  const toggleType = (product: Product, type: string) =>
     setSelection((prev) => {
-      const current = prev[id];
-      return current ? { ...prev, [id]: { ...current, ...patch } } : prev;
+      const lines = { ...prev[product.id] };
+      if (lines[type]) delete lines[type];
+      else lines[type] = firstLine(product);
+      return { ...prev, [product.id]: lines };
+    });
+
+  const updateLine = (id: string, key: string, patch: Partial<OrderLine>) =>
+    setSelection((prev) => {
+      const current = prev[id]?.[key];
+      return current ? { ...prev, [id]: { ...prev[id], [key]: { ...current, ...patch } } } : prev;
     });
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const items = PRODUCTS.flatMap((product) => {
-      const chosen = selection[product.id];
-      return chosen
-        ? [{ product: product.name, size: chosen.size, quantity: chosen.quantity }]
-        : [];
-    });
-    const result = validateOrder({ ...fields, items });
+    const result = validateOrder({ ...fields, items: selectionToItems(PRODUCTS, selection) });
     if (!result.ok) {
       setErrors(result.errors);
       const first = Object.keys(result.errors)[0];
@@ -75,12 +148,12 @@ export function OrderForm({
     }
     const link = whatsAppLink(CONTACT.phone, buildOrderMessage(result.order, BRAND.name));
     setErrors({});
-    setSentLink(link);
+    setSent({ link, items: result.order.items.map(itemLabel) });
     window.open(link, "_blank", "noopener,noreferrer");
     if (FORM_ENDPOINT) void sendOrderToEndpoint(FORM_ENDPOINT, result.order);
   };
 
-  if (sentLink) {
+  if (sent) {
     return (
       <div
         role="status"
@@ -89,9 +162,17 @@ export function OrderForm({
         <CircleCheck className="mx-auto size-14 text-leaf" aria-hidden="true" />
         <h3 className="mt-4 text-2xl font-bold">{ORDER.thanksTitle}</h3>
         <p className="mx-auto mt-3 max-w-md text-muted-foreground">{ORDER.thanksText}</p>
+        <div className="mx-auto mt-5 max-w-md rounded-2xl bg-secondary/60 p-4 text-left">
+          <p className="font-semibold">{ORDER.thanksSummary}</p>
+          <ul className="mt-2 list-disc space-y-1 pl-5">
+            {sent.items.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        </div>
         <div className="mt-6 flex flex-col items-center justify-center gap-3 sm:flex-row">
           <Button asChild variant="whatsapp" size="xl">
-            <a href={sentLink} target="_blank" rel="noopener noreferrer">
+            <a href={sent.link} target="_blank" rel="noopener noreferrer">
               <WhatsAppIcon /> {ORDER.thanksWhatsapp}
             </a>
           </Button>
@@ -100,7 +181,7 @@ export function OrderForm({
             variant="outline"
             size="xl"
             onClick={() => {
-              setSentLink(null);
+              setSent(null);
               setFields(emptyFields);
               setSelection({});
             }}
@@ -166,7 +247,7 @@ export function OrderForm({
         <ul className="mt-3 space-y-3">
           {PRODUCTS.map((product, index) => {
             const chosen = selection[product.id];
-            const firstSize = product.sizes[0] ?? "";
+            const single = chosen?.[""];
             return (
               <li
                 key={product.id}
@@ -177,50 +258,56 @@ export function OrderForm({
                     id={index === 0 ? "order-items" : undefined}
                     type="checkbox"
                     checked={Boolean(chosen)}
-                    onChange={() => toggleProduct(product.id, firstSize)}
+                    onChange={() => toggleProduct(product)}
                     className="size-5 shrink-0 accent-primary"
                   />
                   {product.name}
                 </label>
-                {chosen && (
-                  <div className="grid grid-cols-2 gap-3 px-4 pb-4">
-                    <label className="text-sm font-medium text-muted-foreground">
-                      {ORDER.size}
-                      <select
-                        aria-label={`${product.name} ${ORDER.size}`}
-                        value={chosen.size}
-                        onChange={(e) => updateProduct(product.id, { size: e.target.value })}
-                        className={fieldClass}
-                      >
-                        {product.sizes.map((size) => {
-                          const price = PRICES[product.id]?.[size];
-                          return (
-                            <option key={size} value={size}>
-                              {price ? `${size} — ${price}` : size}
-                            </option>
-                          );
-                        })}
-                      </select>
-                    </label>
-                    <label className="text-sm font-medium text-muted-foreground">
-                      {ORDER.quantity}
-                      <input
-                        type="number"
-                        inputMode="numeric"
-                        min={1}
-                        max={99}
-                        aria-label={`${product.name} ${ORDER.quantity}`}
-                        value={chosen.quantity}
-                        onChange={(e) => {
-                          const parsed = Math.trunc(Number(e.target.value));
-                          updateProduct(product.id, {
-                            quantity: Number.isFinite(parsed) ? Math.min(99, Math.max(1, parsed)) : 1,
-                          });
-                        }}
-                        className={fieldClass}
-                      />
-                    </label>
+                {chosen && !product.types && single && (
+                  <div className="px-4 pb-4">
+                    <LineFields
+                      product={product}
+                      name={product.name}
+                      line={single}
+                      onChange={(patch) => updateLine(product.id, "", patch)}
+                    />
                   </div>
+                )}
+                {chosen && product.types && (
+                  <fieldset className="px-4 pb-4">
+                    <legend className="text-sm font-semibold text-foreground">{ORDER.type}</legend>
+                    <ul className="mt-2 space-y-2">
+                      {product.types.map((type) => {
+                        const line = chosen[type];
+                        return (
+                          <li
+                            key={type}
+                            className={`rounded-xl border bg-background ${line ? "border-primary" : "border-input"}`}
+                          >
+                            <label className="flex cursor-pointer items-center gap-3 px-3.5 py-3 text-base font-medium">
+                              <input
+                                type="checkbox"
+                                checked={Boolean(line)}
+                                onChange={() => toggleType(product, type)}
+                                className="size-5 shrink-0 accent-primary"
+                              />
+                              {type}
+                            </label>
+                            {line && (
+                              <div className="px-3.5 pb-3.5">
+                                <LineFields
+                                  product={product}
+                                  name={type}
+                                  line={line}
+                                  onChange={(patch) => updateLine(product.id, type, patch)}
+                                />
+                              </div>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </fieldset>
                 )}
               </li>
             );

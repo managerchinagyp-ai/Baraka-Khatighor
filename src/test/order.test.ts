@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildOrderMessage,
+  selectionToItems,
   normalizeBdMobile,
   validateOrder,
   whatsAppLink,
@@ -55,5 +56,33 @@ describe("WhatsApp order message", () => {
     expect(message).toContain("01712345678");
     const link = whatsAppLink("01878253647", message);
     expect(link.startsWith("https://wa.me/8801878253647?text=")).toBe(true);
+  });
+});
+
+describe("gur types", () => {
+  const gur = {
+    id: "gur",
+    name: "খেজুরের খাঁটি গুড়",
+    types: ["খাঁটি পাটালি গুড়", "খাঁটি দানাদার গুড়", "খাঁটি ঝুলা গুড়"],
+  };
+
+  it("rejects gur ticked without any type", () => {
+    const result = validateOrder({ ...valid, items: selectionToItems([gur], { gur: {} }) });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.errors.items).toContain("ধরন");
+  });
+
+  it("puts each chosen type with its own quantity in the WhatsApp message", () => {
+    const items = selectionToItems([gur], {
+      gur: {
+        "খাঁটি ঝুলা গুড়": { size: "৫০০ গ্রাম", quantity: 3 },
+        "খাঁটি পাটালি গুড়": { size: "১ কেজি", quantity: 1 },
+      },
+    });
+    const result = validateOrder({ ...valid, items });
+    if (!result.ok) throw new Error("expected a valid order");
+    const message = buildOrderMessage(result.order, "বারাকা খাঁটিঘর");
+    expect(message).toContain("• খেজুরের খাঁটি গুড় (খাঁটি পাটালি গুড়) — ১ কেজি × 1");
+    expect(message).toContain("• খেজুরের খাঁটি গুড় (খাঁটি ঝুলা গুড়) — ৫০০ গ্রাম × 3");
   });
 });

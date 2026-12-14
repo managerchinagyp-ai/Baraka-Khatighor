@@ -33,3 +33,5 @@ use the editor.
 
 - All editable site content (text, phone number, products, prices, images, form endpoint) lives in `src/config/site.ts`; components read from it and never hard-code copy. Why: the owner is a non-programmer who edits one file.
 - Order rules (Bangladeshi mobile check, WhatsApp message, optional form endpoint) live in `src/lib/order.ts` with tests in `src/test/order.test.ts`. Why: keeps the form component presentational.
+- A product with variants lists them in `types` on its `PRODUCTS` entry; the order selection is keyed product id -> type name ("" when the product has no types). Why: the owner adds a type by adding one line.
+- Outbound page links go through `fullUrl` in `src/lib/links.ts`. Why: an address pasted without https:// must not become a relative link.

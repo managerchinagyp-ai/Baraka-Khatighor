@@ -33,6 +33,7 @@ import {
   WHY,
 } from "@/config/site";
 import { toWhatsAppNumber, whatsAppLink } from "@/lib/order";
+import { fullUrl } from "@/lib/links";
 
 // All text, numbers, products and images come from src/config/site.ts.
 export const Route = createFileRoute("/")({
@@ -66,6 +67,7 @@ const toBengaliNumber = (value: number) =>
   String(value).replace(/\d/g, (d) => BN_DIGITS[Number(d)] ?? d);
 
 const whatsappHref = whatsAppLink(CONTACT.phone, CONTACT.whatsappGreeting);
+const facebookHref = fullUrl(CONTACT.facebookUrl);
 const callHref = `tel:+${toWhatsAppNumber(CONTACT.phone)}`;
 
 function SectionTitle({ title, subtitle }: { title: string; subtitle?: string }) {
@@ -82,14 +84,21 @@ function Index() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [selection, setSelection] = useState<Selection>({});
 
+  // The type chip picked on a product card (e.g. which gur), by product id.
+  const [cardType, setCardType] = useState<Record<string, string>>({});
+
   const preselect = (productId: string) => {
     const product = PRODUCTS.find((p) => p.id === productId);
     if (!product) return;
-    setSelection((prev) =>
-      prev[productId]
-        ? prev
-        : { ...prev, [productId]: { size: product.sizes[0] ?? "", quantity: 1 } },
-    );
+    const key = product.types ? (cardType[productId] ?? product.types[0] ?? "") : "";
+    setSelection((prev) => {
+      const current = prev[productId] ?? {};
+      if (current[key]) return prev;
+      return {
+        ...prev,
+        [productId]: { ...current, [key]: { size: product.sizes[0] ?? "", quantity: 1 } },
+      };
+    });
   };
 
   return (
@@ -112,6 +121,15 @@ function Index() {
             ))}
           </nav>
           <div className="flex shrink-0 items-center gap-1.5">
+            <a
+              href={facebookHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={CONTACT_SECTION.facebookLabel}
+              className="hidden size-10 place-items-center rounded-full bg-facebook text-facebook-foreground transition-transform hover:scale-105 md:grid"
+            >
+              <FacebookIcon className="size-5" />
+            </a>
             <Button asChild size="pill">
               <a href="#order">{PRODUCTS_SECTION.orderButton}</a>
             </Button>
@@ -140,6 +158,17 @@ function Index() {
                   </a>
                 </li>
               ))}
+              <li>
+                <a
+                  href={facebookHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setMenuOpen(false)}
+                  className="flex items-center gap-2 rounded-xl px-3 py-3 text-lg font-medium hover:bg-secondary"
+                >
+                  <FacebookIcon className="size-5 text-facebook" /> {CONTACT_SECTION.facebookLabel}
+                </a>
+              </li>
             </ul>
           </nav>
         )}
@@ -245,6 +274,35 @@ function Index() {
                             );
                           })}
                         </div>
+                        {product.types && (
+                          <fieldset className="mb-6 mt-4">
+                            <legend className="text-sm font-medium text-muted-foreground">
+                              {PRODUCTS_SECTION.typesLabel}
+                            </legend>
+                            <div className="mt-2 flex flex-wrap gap-2">
+                              {product.types.map((type, typeIndex) => (
+                                <label
+                                  key={type}
+                                  className="cursor-pointer rounded-full border border-input bg-background px-3.5 py-1.5 text-sm font-semibold transition-colors has-checked:border-primary has-checked:bg-primary has-checked:text-primary-foreground has-focus-visible:ring-2 has-focus-visible:ring-ring"
+                                >
+                                  <input
+                                    type="radio"
+                                    name={`card-type-${product.id}`}
+                                    className="sr-only"
+                                    checked={
+                                      (cardType[product.id] ?? product.types?.[0]) === type ||
+                                      (typeIndex === 0 && cardType[product.id] === undefined)
+                                    }
+                                    onChange={() =>
+                                      setCardType((prev) => ({ ...prev, [product.id]: type }))
+                                    }
+                                  />
+                                  {type}
+                                </label>
+                              ))}
+                            </div>
+                          </fieldset>
+                        )}
                         <Button asChild size="pill" className="mt-6 w-full sm:mt-auto">
                           <a
                             href="#order"
@@ -390,7 +448,7 @@ function Index() {
                 </li>
                 <li>
                   <a
-                    href={CONTACT.facebookUrl}
+                    href={facebookHref}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="flex h-full flex-col items-center gap-2 rounded-3xl border border-border bg-card p-6 text-center shadow-soft transition-transform hover:-translate-y-1"
@@ -410,6 +468,14 @@ function Index() {
 
       <footer className="bg-foreground px-4 pb-28 pt-10 text-center text-background md:pb-10">
         <p className="text-lg font-semibold">{CONTACT_SECTION.footer}</p>
+        <a
+          href={facebookHref}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-3 inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-base font-medium text-background/90 underline-offset-4 hover:underline"
+        >
+          <FacebookIcon className="size-5" /> {CONTACT_SECTION.facebookLabel}: {CONTACT.facebookName}
+        </a>
         <p className="mt-2 text-sm text-background/70">
           © {toBengaliNumber(2026)} {BRAND.name}
         </p>

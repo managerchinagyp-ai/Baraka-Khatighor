@@ -119,7 +119,7 @@ export function buildOrderMessage(order: Order, brandName: string): string {
     "",
     `নাম: ${order.name}`,
     `মোবাইল: ${order.mobile}`,
-    `ঠিকানা: ${order.area}, থানা: ${order.thana}, জেলা: ${order.district}`,
+    `ঠিকানা: ${fullAddress(order)}`,
     "",
     "পণ্য:",
     ...order.items.map((item) => `• ${itemLabel(item)}`),
@@ -128,24 +128,42 @@ export function buildOrderMessage(order: Order, brandName: string): string {
   return lines.join("\n");
 }
 
+/** "গ্রাম/এলাকা, থানা: …, জেলা: …" — the one-line address used in the WhatsApp message and the sheet. */
+export function fullAddress(order: Pick<Order, "area" | "thana" | "district">): string {
+  return `${order.area}, থানা: ${order.thana}, জেলা: ${order.district}`;
+}
+
 /**
- * Sends a copy of the order to the optional Google Sheets (Apps Script) or
- * Formspree link set as FORM_ENDPOINT in src/config/site.ts.
+ * The fields saved as one Google Sheet row per order. Product, type and size
+ * hold one line per ordered item, in the same order; the field names must match
+ * the ones read in docs/google-sheet-apps-script.gs.
+ */
+export function orderSheetFields(order: Order): Record<string, string> {
+  const perItem = (pick: (item: Order["items"][number]) => string) =>
+    order.items.map(pick).join("\n");
+  return {
+    name: order.name,
+    mobile: order.mobile,
+    address: fullAddress(order),
+    product: perItem((item) => item.product),
+    type: perItem((item) => item.type || "—"),
+    size: perItem((item) => `${item.size} × ${item.quantity}`),
+    note: order.note,
+  };
+}
+
+/**
+ * Saves the order through the Google Sheet web app link set as FORM_ENDPOINT in
+ * src/config/site.ts. Never throws: the thank-you message and WhatsApp do not depend on it.
  */
 export async function sendOrderToEndpoint(endpoint: string, order: Order): Promise<void> {
-  const body = new FormData();
-  body.append("name", order.name);
-  body.append("mobile", order.mobile);
-  body.append("district", order.district);
-  body.append("thana", order.thana);
-  body.append("area", order.area);
-  body.append(
-    "products",
-    order.items.map(itemLabel).join("; "),
-  );
-  body.append("note", order.note);
   try {
-    await fetch(endpoint, { method: "POST", mode: "no-cors", body });
+    await fetch(endpoint, {
+      method: "POST",
+      mode: "no-cors",
+      keepalive: true,
+      body: new URLSearchParams(orderSheetFields(order)),
+    });
   } catch {
     // The WhatsApp message still carries the order, so a failed copy is not fatal.
   }

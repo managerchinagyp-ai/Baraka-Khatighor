@@ -12,6 +12,7 @@ import gheeImage from "@/assets/ghee.webp";
 import mustardOilImage from "@/assets/mustard-oil.webp";
 import honeyImage from "@/assets/honey.webp";
 import gurImage from "@/assets/gur.webp";
+import logoAsset from "@/assets/baraka-logo.webp.asset.json";
 
 /* --------------------------------------------------------------------------
    ১) দামের তালিকা (PRICES)
@@ -39,24 +40,26 @@ export const CONTACT = {
 };
 
 /* --------------------------------------------------------------------------
-   ৩) অর্ডার ফর্ম সংযোগ (GOOGLE SHEETS / FORMSPREE)
-   পরে অর্ডারগুলো Google Sheets বা Formspree-তে জমা রাখতে চাইলে
-   নিচের "" এর ভেতরে লিংক বসান। ফাঁকা থাকলে অর্ডার শুধু হোয়াটসঅ্যাপে যাবে।
-     Formspree উদাহরণ:      "https://formspree.io/f/abcdwxyz"
-     Google Sheets উদাহরণ:  "https://script.google.com/macros/s/XXXX/exec"
+   ৩) অর্ডার → GOOGLE SHEET সংযোগ (GOOGLE SHEET WEB APP URL)
+   Google Apps Script ডিপ্লয় করার পর যে "Web app URL" পাবেন, সেটি নিচের
+   "" এর ভেতরে পেস্ট করুন। তখন প্রতিটি অর্ডার নিজে থেকেই Google Sheet-এ
+   নতুন সারি হিসেবে জমা হবে এবং ইমেইল নোটিফিকেশন যাবে।
+   ফাঁকা থাকলে অর্ডার শুধু হোয়াটসঅ্যাপে যাবে।
+     উদাহরণ:  "https://script.google.com/macros/s/XXXX/exec"
+   (স্ক্রিপ্টের কোড আছে: docs/google-sheet-apps-script.gs)
    -------------------------------------------------------------------------- */
-export const FORM_ENDPOINT = ""; // 👈 এখানে লিংক বসান (PUT YOUR LINK HERE)
+export const FORM_ENDPOINT = ""; // 👈 এখানে Google Sheet-এর Web app URL পেস্ট করুন (PASTE WEB APP URL HERE)
 
 /* --------------------------------------------------------------------------
    ৪) ব্র্যান্ড ও লোগো (BRAND)
-   নিজের লোগো ছবি দিতে চাইলে logoImage-এ ছবির লিংক বসান।
-   ফাঁকা থাকলে আঁকা লোগো (ঘর + দুই পাতা) দেখাবে।
+   logoImage হলো আপনার আপলোড করা লোগো ছবি — ওপরের বার, প্রথম অংশ ও
+   ফুটারে এই একই ছবি দেখায়। অন্য ছবি দিতে চাইলে এখানে তার লিংক বসান।
    -------------------------------------------------------------------------- */
 export const BRAND = {
   name: "বারাকা খাঁটিঘর",
   nameEnglish: "BARAKA KHATIGHOR",
   tagline: "গ্রামের বিশুদ্ধ স্বাদ",
-  logoImage: "", // 👈 লোগো ছবির লিংক (LOGO IMAGE PLACEHOLDER)
+  logoImage: logoAsset.url, // 👈 লোগো ছবি (LOGO IMAGE)
   seoTitle: "বারাকা খাঁটিঘর | গ্রামের বিশুদ্ধ স্বাদ — খাঁটি গাওয়া ঘি, সরিষার তেল, মধু ও গুড়",
   seoDescription:
     "সরাসরি গ্রাম থেকে সংগ্রহ করা খাঁটি গাওয়া ঘি, সরিষার তেল, মধু ও গুড়। কোনো কেমিক্যাল নেই, ভেজাল নেই। আজই অর্ডার করুন — পৌঁছে যাবে আপনার ঘরে।",

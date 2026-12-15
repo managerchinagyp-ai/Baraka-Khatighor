@@ -13,7 +13,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Logo } from "@/components/site/Logo";
+import { Logo, LogoMark } from "@/components/site/Logo";
 import { Reveal } from "@/components/site/Reveal";
 import { OrderForm, type Selection } from "@/components/site/OrderForm";
 import { FacebookIcon, WhatsAppIcon } from "@/components/site/icons";
@@ -188,6 +188,10 @@ function Index() {
           <div className="absolute inset-0 -z-10 bg-hero-veil" aria-hidden="true" />
           <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-14 sm:py-20 md:grid-cols-2 lg:py-28">
             <div className="animate-in fade-in slide-in-from-bottom-4 text-center duration-700 md:text-left">
+              <LogoMark
+                alt={BRAND.name}
+                className="mx-auto mb-5 size-28 drop-shadow-md sm:size-32 md:mx-0"
+              />
               <p className="inline-block rounded-full bg-secondary px-4 py-1.5 text-sm font-semibold text-secondary-foreground">
                 {HERO.eyebrow}
               </p>
@@ -467,6 +471,7 @@ function Index() {
       </main>
 
       <footer className="bg-foreground px-4 pb-28 pt-10 text-center text-background md:pb-10">
+        <LogoMark alt={BRAND.name} className="mx-auto mb-4 size-24" />
         <p className="text-lg font-semibold">{CONTACT_SECTION.footer}</p>
         <a
           href={facebookHref}

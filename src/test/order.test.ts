@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   buildOrderMessage,
   selectionToItems,
   normalizeBdMobile,
+  sendOrderToEndpoint,
   validateOrder,
   whatsAppLink,
 } from "@/lib/order";
@@ -84,5 +85,47 @@ describe("gur types", () => {
     const message = buildOrderMessage(result.order, "বারাকা খাঁটিঘর");
     expect(message).toContain("• খেজুরের খাঁটি গুড় (খাঁটি পাটালি গুড়) — ১ কেজি × 1");
     expect(message).toContain("• খেজুরের খাঁটি গুড় (খাঁটি ঝুলা গুড়) — ৫০০ গ্রাম × 3");
+  });
+});
+
+describe("saving the order to the Google Sheet", () => {
+  const endpoint = "https://script.google.com/macros/s/XXXX/exec";
+  const order = () => {
+    const result = validateOrder({
+      ...valid,
+      note: "বিকেলে ফোন দিন",
+      items: [
+        { product: "খাঁটি গাওয়া ঘি", size: "১ কেজি", quantity: 2 },
+        { product: "খেজুরের খাঁটি গুড়", type: "খাঁটি ঝুলা গুড়", typeRequired: true, size: "৫০০ গ্রাম", quantity: 3 },
+      ],
+    });
+    if (!result.ok) throw new Error("expected a valid order");
+    return result.order;
+  };
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("sends name, mobile, full address, product, type, size and note", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => new Response(""));
+    vi.stubGlobal("fetch", fetchMock);
+    await sendOrderToEndpoint(endpoint, order());
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] ?? [];
+    expect(url).toBe(endpoint);
+    expect(init?.method).toBe("POST");
+    expect(Object.fromEntries(init?.body as URLSearchParams)).toEqual({
+      name: "রহিম উদ্দিন",
+      mobile: "01712345678",
+      address: "আশুলিয়া, থানা: সাভার, জেলা: ঢাকা",
+      product: "খাঁটি গাওয়া ঘি\nখেজুরের খাঁটি গুড়",
+      type: "—\nখাঁটি ঝুলা গুড়",
+      size: "১ কেজি × 2\n৫০০ গ্রাম × 3",
+      note: "বিকেলে ফোন দিন",
+    });
+  });
+
+  it("does not fail the order when saving fails", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new Error("offline"))));
+    await expect(sendOrderToEndpoint(endpoint, order())).resolves.toBeUndefined();
   });
 });

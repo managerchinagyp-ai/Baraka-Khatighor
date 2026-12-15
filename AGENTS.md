@@ -33,5 +33,7 @@ use the editor.
 
 - All editable site content (text, phone number, products, prices, images, form endpoint) lives in `src/config/site.ts`; components read from it and never hard-code copy. Why: the owner is a non-programmer who edits one file.
 - Order rules (Bangladeshi mobile check, WhatsApp message, optional form endpoint) live in `src/lib/order.ts` with tests in `src/test/order.test.ts`. Why: keeps the form component presentational.
+- The owner's Google Sheet script is kept in `docs/google-sheet-apps-script.gs`; the fields it reads must match `orderSheetFields` in `src/lib/order.ts`, and any change means the owner must paste and redeploy it. Why: the script runs in the owner's Google account, not in this app.
+- The logo is one image, `BRAND.logoImage`, rendered only through `LogoMark` in `src/components/site/Logo.tsx`; the favicon is `public/favicon.png` made from the same image. Why: one place to swap the logo.
 - A product with variants lists them in `types` on its `PRODUCTS` entry; the order selection is keyed product id -> type name ("" when the product has no types). Why: the owner adds a type by adding one line.
 - Outbound page links go through `fullUrl` in `src/lib/links.ts`. Why: an address pasted without https:// must not become a relative link.

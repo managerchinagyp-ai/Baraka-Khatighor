@@ -1,9 +1,7 @@
 import { useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
-import { CircleCheck } from "lucide-react";
+import { CircleCheck, LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
-  BRAND,
-  CONTACT,
   FORM_ENDPOINT,
   ORDER,
   PRICES,
@@ -11,17 +9,14 @@ import {
   type Product,
 } from "@/config/site";
 import {
-  buildOrderMessage,
   itemLabel,
   selectionToItems,
   sendOrderToEndpoint,
   validateOrder,
-  whatsAppLink,
   type OrderErrors,
   type OrderLine,
   type OrderSelection,
 } from "@/lib/order";
-import { WhatsAppIcon } from "./icons";
 
 export type Selection = OrderSelection;
 
@@ -103,7 +98,9 @@ export function OrderForm({
 }) {
   const [fields, setFields] = useState(emptyFields);
   const [errors, setErrors] = useState<OrderErrors>({});
-  const [sent, setSent] = useState<{ link: string; items: string[] } | null>(null);
+  const [sent, setSent] = useState<{ items: string[] } | null>(null);
+  const [sending, setSending] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   const setField = (key: keyof typeof emptyFields, value: string) =>
     setFields((prev) => ({ ...prev, [key]: value }));
@@ -137,8 +134,10 @@ export function OrderForm({
       return current ? { ...prev, [id]: { ...prev[id], [key]: { ...current, ...patch } } } : prev;
     });
 
-  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (sending) return;
+    setFailed(false);
     const result = validateOrder({ ...fields, items: selectionToItems(PRODUCTS, selection) });
     if (!result.ok) {
       setErrors(result.errors);
@@ -146,11 +145,17 @@ export function OrderForm({
       if (first) document.getElementById(`order-${first}`)?.focus();
       return;
     }
-    const link = whatsAppLink(CONTACT.phone, buildOrderMessage(result.order, BRAND.name));
     setErrors({});
-    setSent({ link, items: result.order.items.map(itemLabel) });
-    window.open(link, "_blank", "noopener,noreferrer");
-    if (FORM_ENDPOINT) void sendOrderToEndpoint(FORM_ENDPOINT, result.order);
+    setSending(true);
+    const delivered = await sendOrderToEndpoint(FORM_ENDPOINT, result.order);
+    setSending(false);
+    if (!delivered) {
+      setFailed(true); // what the customer typed stays in the form
+      return;
+    }
+    setSent({ items: result.order.items.map(itemLabel) });
+    setFields(emptyFields);
+    setSelection({});
   };
 
   if (sent) {
@@ -170,22 +175,8 @@ export function OrderForm({
             ))}
           </ul>
         </div>
-        <div className="mt-6 flex flex-col items-center justify-center gap-3 sm:flex-row">
-          <Button asChild variant="whatsapp" size="xl">
-            <a href={sent.link} target="_blank" rel="noopener noreferrer">
-              <WhatsAppIcon /> {ORDER.thanksWhatsapp}
-            </a>
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="xl"
-            onClick={() => {
-              setSent(null);
-              setFields(emptyFields);
-              setSelection({});
-            }}
-          >
+        <div className="mt-6 flex justify-center">
+          <Button type="button" variant="outline" size="xl" onClick={() => setSent(null)}>
             {ORDER.thanksAgain}
           </Button>
         </div>
@@ -333,8 +324,18 @@ export function OrderForm({
         <FieldError id="order-note-error" message={errors.note} />
       </div>
 
-      <Button type="submit" size="xl" className="w-full">
-        {ORDER.submit}
+      {failed && (
+        <p
+          role="alert"
+          className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-base font-medium text-destructive"
+        >
+          {ORDER.errorText}
+        </p>
+      )}
+
+      <Button type="submit" size="xl" className="w-full" disabled={sending} aria-busy={sending}>
+        {sending && <LoaderCircle className="animate-spin" aria-hidden="true" />}
+        {sending ? ORDER.sending : ORDER.submit}
       </Button>
     </form>
   );

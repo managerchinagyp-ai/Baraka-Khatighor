@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  buildOrderMessage,
+  itemLabel,
   selectionToItems,
   normalizeBdMobile,
   sendOrderToEndpoint,
@@ -48,14 +48,9 @@ describe("order validation", () => {
   });
 });
 
-describe("WhatsApp order message", () => {
-  it("goes to the number with the 880 country code and lists the order", () => {
-    const result = validateOrder(valid);
-    if (!result.ok) throw new Error("expected a valid order");
-    const message = buildOrderMessage(result.order, "বারাকা খাঁটিঘর");
-    expect(message).toContain("খাঁটি গাওয়া ঘি — ১ কেজি × 2");
-    expect(message).toContain("01712345678");
-    const link = whatsAppLink("01878253647", message);
+describe("WhatsApp chat link", () => {
+  it("goes to the number with the 880 country code", () => {
+    const link = whatsAppLink("01878253647", "আসসালামু আলাইকুম");
     expect(link.startsWith("https://wa.me/8801878253647?text=")).toBe(true);
   });
 });
@@ -73,7 +68,7 @@ describe("gur types", () => {
     if (!result.ok) expect(result.errors.items).toContain("ধরন");
   });
 
-  it("puts each chosen type with its own quantity in the WhatsApp message", () => {
+  it("lists each chosen type with its own quantity", () => {
     const items = selectionToItems([gur], {
       gur: {
         "খাঁটি ঝুলা গুড়": { size: "৫০০ গ্রাম", quantity: 3 },
@@ -82,9 +77,10 @@ describe("gur types", () => {
     });
     const result = validateOrder({ ...valid, items });
     if (!result.ok) throw new Error("expected a valid order");
-    const message = buildOrderMessage(result.order, "বারাকা খাঁটিঘর");
-    expect(message).toContain("• খেজুরের খাঁটি গুড় (খাঁটি পাটালি গুড়) — ১ কেজি × 1");
-    expect(message).toContain("• খেজুরের খাঁটি গুড় (খাঁটি ঝুলা গুড়) — ৫০০ গ্রাম × 3");
+    expect(result.order.items.map(itemLabel)).toEqual([
+      "খেজুরের খাঁটি গুড় (খাঁটি পাটালি গুড়) — ১ কেজি × 1",
+      "খেজুরের খাঁটি গুড় (খাঁটি ঝুলা গুড়) — ৫০০ গ্রাম × 3",
+    ]);
   });
 });
 
@@ -108,11 +104,12 @@ describe("saving the order to the Google Sheet", () => {
   it("sends name, mobile, full address, product, type, size and note", async () => {
     const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => new Response(""));
     vi.stubGlobal("fetch", fetchMock);
-    await sendOrderToEndpoint(endpoint, order());
+    await expect(sendOrderToEndpoint(endpoint, order())).resolves.toBe(true);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] ?? [];
     expect(url).toBe(endpoint);
     expect(init?.method).toBe("POST");
+    expect(init?.mode).toBe("no-cors");
     expect(Object.fromEntries(init?.body as URLSearchParams)).toEqual({
       name: "রহিম উদ্দিন",
       mobile: "01712345678",
@@ -124,8 +121,15 @@ describe("saving the order to the Google Sheet", () => {
     });
   });
 
-  it("does not fail the order when saving fails", async () => {
+  it("reports a failed send so the form can show the error and keep what was typed", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new Error("offline"))));
-    await expect(sendOrderToEndpoint(endpoint, order())).resolves.toBeUndefined();
+    await expect(sendOrderToEndpoint(endpoint, order())).resolves.toBe(false);
+  });
+
+  it("does not report success when no sheet link is set", async () => {
+    const fetchMock = vi.fn(async () => new Response(""));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(sendOrderToEndpoint("", order())).resolves.toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

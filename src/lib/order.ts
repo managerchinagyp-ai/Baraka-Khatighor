@@ -113,22 +113,7 @@ export function validateOrder(
   return { ok: false, errors };
 }
 
-export function buildOrderMessage(order: Order, brandName: string): string {
-  const lines = [
-    `🛒 নতুন অর্ডার — ${brandName}`,
-    "",
-    `নাম: ${order.name}`,
-    `মোবাইল: ${order.mobile}`,
-    `ঠিকানা: ${fullAddress(order)}`,
-    "",
-    "পণ্য:",
-    ...order.items.map((item) => `• ${itemLabel(item)}`),
-  ];
-  if (order.note) lines.push("", `মন্তব্য: ${order.note}`);
-  return lines.join("\n");
-}
-
-/** "গ্রাম/এলাকা, থানা: …, জেলা: …" — the one-line address used in the WhatsApp message and the sheet. */
+/** "গ্রাম/এলাকা, থানা: …, জেলা: …" — the one-line address saved in the sheet. */
 export function fullAddress(order: Pick<Order, "area" | "thana" | "district">): string {
   return `${order.area}, থানা: ${order.thana}, জেলা: ${order.district}`;
 }
@@ -153,18 +138,24 @@ export function orderSheetFields(order: Order): Record<string, string> {
 }
 
 /**
- * Saves the order through the Google Sheet web app link set as FORM_ENDPOINT in
- * src/config/site.ts. Never throws: the thank-you message and WhatsApp do not depend on it.
+ * Sends the order to the Google Sheet web app link set as FORM_ENDPOINT in
+ * src/config/site.ts. The reply of a no-cors request cannot be read, so the
+ * order counts as sent when the request completes; false means it could not be
+ * sent (no link set, offline, or no answer within the time limit).
  */
-export async function sendOrderToEndpoint(endpoint: string, order: Order): Promise<void> {
+export async function sendOrderToEndpoint(endpoint: string, order: Order): Promise<boolean> {
+  if (!endpoint.trim()) return false;
   try {
     await fetch(endpoint, {
       method: "POST",
       mode: "no-cors",
-      keepalive: true,
       body: new URLSearchParams(orderSheetFields(order)),
+      signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
     });
+    return true;
   } catch {
-    // The WhatsApp message still carries the order, so a failed copy is not fatal.
+    return false;
   }
 }
+
+const SEND_TIMEOUT_MS = 30_000;

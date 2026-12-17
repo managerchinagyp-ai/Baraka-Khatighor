@@ -48,7 +48,8 @@ export const CONTACT = {
      উদাহরণ:  "https://script.google.com/macros/s/XXXX/exec"
    (স্ক্রিপ্টের কোড আছে: docs/google-sheet-apps-script.gs)
    -------------------------------------------------------------------------- */
-export const FORM_ENDPOINT = ""; // 👈 এখানে Google Sheet-এর Web app URL পেস্ট করুন (PASTE WEB APP URL HERE)
+export const FORM_ENDPOINT =
+  "https://script.google.com/macros/s/AKfycby1ho6W4zs-v306VCJRFu9zkSGXHKDpDHnT_P7Ji4Ws3qtD_Wq4W4Jq8GRAj0f7moLv/exec"; // 👈 এখানে Google Sheet-এর Web app URL পেস্ট করুন (PASTE WEB APP URL HERE)
 
 /* --------------------------------------------------------------------------
    ৪) ব্র্যান্ড ও লোগো (BRAND)

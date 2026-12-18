@@ -2,16 +2,22 @@ import { useState, type Dispatch, type FormEvent, type SetStateAction } from "re
 import { CircleCheck, LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
+  DELIVERY,
   FORM_ENDPOINT,
   ORDER,
   PRICES,
   PRODUCTS,
+  SIZE_KG,
   type Product,
 } from "@/config/site";
 import {
+  formatTaka,
   itemLabel,
+  orderTotals,
   selectionToItems,
   sendOrderToEndpoint,
+  toBengaliDigits,
+  unitPrice,
   validateOrder,
   type OrderErrors,
   type OrderLine,
@@ -36,11 +42,13 @@ function FieldError({ id, message }: { id: string; message: string | undefined }
 /** Size and quantity pickers for one order line; `name` labels them for screen readers. */
 function LineFields({
   product,
+  type,
   name,
   line,
   onChange,
 }: {
   product: Product;
+  type: string;
   name: string;
   line: OrderLine;
   onChange: (patch: Partial<OrderLine>) => void;
@@ -56,10 +64,10 @@ function LineFields({
           className={fieldClass}
         >
           {product.sizes.map((size) => {
-            const price = PRICES[product.id]?.[size];
+            const price = unitPrice(PRICES, product.id, type, size);
             return (
               <option key={size} value={size}>
-                {price ? `${size} — ${price}` : size}
+                {price ? `${size} — ${formatTaka(price)}` : size}
               </option>
             );
           })}
@@ -87,7 +95,30 @@ function LineFields({
   );
 }
 
-const emptyFields = { name: "", mobile: "", district: "", thana: "", area: "", note: "" };
+const emptyFields = {
+  name: "",
+  mobile: "",
+  district: "",
+  thana: "",
+  area: "",
+  deliveryArea: "",
+  note: "",
+};
+
+// Out-of-stock products are left out of the form.
+const AVAILABLE = PRODUCTS.filter((product) => product.inStock !== false);
+const PRICING = { prices: PRICES, sizeKg: SIZE_KG };
+
+function SummaryRow({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+  return (
+    <div
+      className={`grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3 ${strong ? "border-t border-border pt-3 text-lg font-bold" : ""}`}
+    >
+      <dt className="min-w-0">{label}</dt>
+      <dd className={strong ? "text-primary" : "font-semibold"}>{value}</dd>
+    </div>
+  );
+}
 
 export function OrderForm({
   selection,
@@ -98,7 +129,7 @@ export function OrderForm({
 }) {
   const [fields, setFields] = useState(emptyFields);
   const [errors, setErrors] = useState<OrderErrors>({});
-  const [sent, setSent] = useState<{ items: string[] } | null>(null);
+  const [sent, setSent] = useState<{ items: string[]; total: number } | null>(null);
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -134,26 +165,33 @@ export function OrderForm({
       return current ? { ...prev, [id]: { ...prev[id], [key]: { ...current, ...patch } } } : prev;
     });
 
+  // What is ticked right now, priced — feeds both the live summary and the order that is sent.
+  const items = selectionToItems(AVAILABLE, selection, PRICING);
+  const summaryItems = items.filter((item) => !item.typeRequired || item.type);
+  const area = DELIVERY.areas.find((option) => option.name === fields.deliveryArea);
+  const liveTotals = orderTotals(summaryItems, area);
+
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (sending) return;
     setFailed(false);
-    const result = validateOrder({ ...fields, items: selectionToItems(PRODUCTS, selection) });
+    const result = validateOrder({ ...fields, items });
     if (!result.ok) {
       setErrors(result.errors);
       const first = Object.keys(result.errors)[0];
       if (first) document.getElementById(`order-${first}`)?.focus();
       return;
     }
+    const totals = orderTotals(result.order.items, area);
     setErrors({});
     setSending(true);
-    const delivered = await sendOrderToEndpoint(FORM_ENDPOINT, result.order);
+    const delivered = await sendOrderToEndpoint(FORM_ENDPOINT, result.order, totals);
     setSending(false);
     if (!delivered) {
       setFailed(true); // what the customer typed stays in the form
       return;
     }
-    setSent({ items: result.order.items.map(itemLabel) });
+    setSent({ items: result.order.items.map(itemLabel), total: totals.total });
     setFields(emptyFields);
     setSelection({});
   };
@@ -174,6 +212,13 @@ export function OrderForm({
               <li key={item}>{item}</li>
             ))}
           </ul>
+          <p
+            data-testid="thanks-total"
+            className="mt-3 flex justify-between gap-3 border-t border-border pt-3 text-lg font-bold"
+          >
+            <span>{ORDER.total}</span>
+            <span className="text-primary">{formatTaka(sent.total)}</span>
+          </p>
         </div>
         <div className="mt-6 flex justify-center">
           <Button type="button" variant="outline" size="xl" onClick={() => setSent(null)}>
@@ -234,9 +279,34 @@ export function OrderForm({
       </fieldset>
 
       <fieldset>
+        <legend className={labelClass}>{ORDER.deliveryArea}</legend>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          {DELIVERY.areas.map((option, index) => (
+            <label
+              key={option.name}
+              className={`flex cursor-pointer items-center gap-3 rounded-2xl border px-4 py-3.5 text-base font-medium transition-colors ${fields.deliveryArea === option.name ? "border-primary bg-secondary/60" : "border-input bg-background"}`}
+            >
+              <input
+                id={index === 0 ? "order-deliveryArea" : undefined}
+                type="radio"
+                name="deliveryArea"
+                value={option.name}
+                checked={fields.deliveryArea === option.name}
+                onChange={() => setField("deliveryArea", option.name)}
+                aria-describedby={errors.deliveryArea ? "order-deliveryArea-error" : undefined}
+                className="size-5 shrink-0 accent-primary"
+              />
+              {option.name}
+            </label>
+          ))}
+        </div>
+        <FieldError id="order-deliveryArea-error" message={errors.deliveryArea} />
+      </fieldset>
+
+      <fieldset>
         <legend className={labelClass}>{ORDER.products}</legend>
         <ul className="mt-3 space-y-3">
-          {PRODUCTS.map((product, index) => {
+          {AVAILABLE.map((product, index) => {
             const chosen = selection[product.id];
             const single = chosen?.[""];
             return (
@@ -258,6 +328,7 @@ export function OrderForm({
                   <div className="px-4 pb-4">
                     <LineFields
                       product={product}
+                      type=""
                       name={product.name}
                       line={single}
                       onChange={(patch) => updateLine(product.id, "", patch)}
@@ -288,6 +359,7 @@ export function OrderForm({
                               <div className="px-3.5 pb-3.5">
                                 <LineFields
                                   product={product}
+                                  type={type}
                                   name={type}
                                   line={line}
                                   onChange={(patch) => updateLine(product.id, type, patch)}
@@ -323,6 +395,45 @@ export function OrderForm({
         />
         <FieldError id="order-note-error" message={errors.note} />
       </div>
+
+      <section
+        aria-labelledby="order-summary-title"
+        data-testid="order-summary"
+        className="rounded-2xl border border-border bg-secondary/50 p-4 sm:p-5"
+      >
+        <h3 id="order-summary-title" className="text-lg font-bold">
+          {ORDER.summaryTitle}
+        </h3>
+        {summaryItems.length === 0 ? (
+          <p className="mt-2 text-muted-foreground">{ORDER.summaryEmpty}</p>
+        ) : (
+          <>
+            <ul className="mt-3 space-y-2">
+              {summaryItems.map((item) => (
+                <li
+                  key={`${item.product}|${item.type}`}
+                  className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3"
+                >
+                  <span className="min-w-0">{itemLabel(item)}</span>
+                  <span className="font-semibold">{formatTaka(item.price * item.quantity)}</span>
+                </li>
+              ))}
+            </ul>
+            <dl className="mt-3 space-y-2 border-t border-border pt-3">
+              <SummaryRow label={ORDER.subtotal} value={formatTaka(liveTotals.subtotal)} />
+              <SummaryRow
+                label={
+                  area
+                    ? `${ORDER.deliveryCharge} (${area.name}, ${toBengaliDigits(liveTotals.chargedKg)} ${ORDER.kg})`
+                    : ORDER.deliveryCharge
+                }
+                value={area ? formatTaka(liveTotals.delivery) : ORDER.deliveryPending}
+              />
+              <SummaryRow label={ORDER.total} value={formatTaka(liveTotals.total)} strong />
+            </dl>
+          </>
+        )}
+      </section>
 
       {failed && (
         <p

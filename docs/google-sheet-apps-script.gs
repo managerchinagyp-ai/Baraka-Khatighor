@@ -22,7 +22,14 @@ var HEADERS = [
   "পণ্যের ধরন",
   "পরিমাণ ও সংখ্যা",
   "অতিরিক্ত মন্তব্য",
+  "ডেলিভারি এলাকা",
+  "পণ্যের মোট দাম (টাকা)",
+  "ডেলিভারি চার্জ (টাকা)",
+  "মোট পরিশোধযোগ্য (টাকা)",
 ];
+
+// শেষের কয়টি কলাম টাকার অঙ্ক (সংখ্যা হিসেবে থাকে, তাই শিটে যোগফল করা যায়)
+var MONEY_COLUMNS = 3;
 
 /** ওয়েবসাইটের অর্ডার ফর্ম থেকে প্রতিটি অর্ডার এখানে আসে। */
 function doPost(e) {
@@ -39,6 +46,10 @@ function doPost(e) {
     type: clean(p.type),
     size: clean(p.size),
     note: clean(p.note),
+    deliveryArea: clean(p.deliveryArea),
+    subtotal: money(p.subtotal),
+    deliveryCharge: money(p.deliveryCharge),
+    total: money(p.total),
   };
 
   // ১) আগে শিটে সেভ
@@ -70,6 +81,10 @@ function testOrder() {
       type: "—\nখাঁটি পাটালি গুড়",
       size: "১ কেজি × 1\n৫০০ গ্রাম × 2",
       note: "এটি একটি পরীক্ষামূলক অর্ডার",
+      deliveryArea: "ঢাকার ভিতরে",
+      subtotal: "2480",
+      deliveryCharge: "140",
+      total: "2620",
     },
   });
 }
@@ -80,11 +95,12 @@ function saveToSheet(order) {
   try {
     var book = SpreadsheetApp.getActiveSpreadsheet();
     var sheet = book.getSheetByName(SHEET_NAME) || book.insertSheet(SHEET_NAME);
-    if (sheet.getLastRow() === 0) {
+    // নতুন শিট হলে বা পুরনো শিটে নতুন কলাম না থাকলে শিরোনামের সারি ঠিক করে নেয়
+    if (sheet.getLastRow() === 0 || sheet.getLastColumn() < HEADERS.length) {
       sheet.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]).setFontWeight("bold");
       sheet.setFrozenRows(1);
     }
-    var row = [
+    var texts = [
       order.when,
       order.name,
       order.mobile,
@@ -93,10 +109,22 @@ function saveToSheet(order) {
       order.type,
       order.size,
       order.note,
+      order.deliveryArea,
     ].map(asText);
+    var amounts = [order.subtotal, order.deliveryCharge, order.total];
+    var row = texts.concat(amounts);
+    var formats = texts
+      .map(function () {
+        return "@"; // লেখা হিসেবে রাখে, তাই মোবাইলের শুরুর 0 হারায় না
+      })
+      .concat(
+        amounts.map(function () {
+          return "0";
+        }),
+      );
     sheet
       .getRange(sheet.getLastRow() + 1, 1, 1, row.length)
-      .setNumberFormat("@") // লেখা হিসেবে রাখে, তাই মোবাইলের শুরুর 0 হারায় না
+      .setNumberFormats([formats])
       .setValues([row])
       .setVerticalAlignment("top")
       .setWrap(true);
@@ -122,6 +150,11 @@ function sendNotification(order) {
     "পরিমাণ ও সংখ্যা:",
     order.size,
     "",
+    "ডেলিভারি এলাকা: " + (order.deliveryArea || "—"),
+    "পণ্যের মোট দাম: " + order.subtotal + " টাকা",
+    "ডেলিভারি চার্জ: " + order.deliveryCharge + " টাকা",
+    "মোট পরিশোধযোগ্য: " + order.total + " টাকা",
+    "",
     "অতিরিক্ত মন্তব্য: " + (order.note || "—"),
     "তারিখ ও সময়: " + order.when,
   ].join("\n");
@@ -130,6 +163,12 @@ function sendNotification(order) {
 
 function clean(value) {
   return String(value == null ? "" : value).trim().slice(0, 2000);
+}
+
+/** টাকার অঙ্ক — সংখ্যা না হলে 0 */
+function money(value) {
+  var n = Number(value);
+  return isFinite(n) && n >= 0 ? Math.round(n) : 0;
 }
 
 /** = + - @ দিয়ে শুরু হওয়া লেখা যেন শিটে ফর্মুলা হিসেবে না চলে। */

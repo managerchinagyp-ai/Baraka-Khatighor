@@ -24,6 +24,15 @@ export function whatsAppLink(localNumber: string, message: string): string {
   return `https://wa.me/${toWhatsAppNumber(localNumber)}?text=${encodeURIComponent(message)}`;
 }
 
+export function toBengaliDigits(value: string | number): string {
+  return String(value).replace(/\d/g, (d) => BENGALI_DIGITS[Number(d)] ?? d);
+}
+
+/** 1600 -> "৳ ১,৬০০" */
+export function formatTaka(amount: number): string {
+  return `৳ ${toBengaliDigits(String(Math.round(amount)).replace(/\B(?=(\d{3})+(?!\d))/g, ","))}`;
+}
+
 const required = (message: string, max: number) =>
   z.string().trim().min(1, message).max(max, "লেখাটি অনেক বড় হয়ে গেছে");
 
@@ -36,6 +45,7 @@ export const orderSchema = z.object({
   district: required("জেলার নাম লিখুন", 60),
   thana: required("থানার নাম লিখুন", 60),
   area: required("গ্রাম/এলাকার নাম লিখুন", 200),
+  deliveryArea: required("ডেলিভারি এলাকা বেছে নিন", 60),
   items: z
     .array(
       z
@@ -46,6 +56,9 @@ export const orderSchema = z.object({
           typeRequired: z.boolean().default(false),
           size: z.string().min(1).max(50),
           quantity: z.number().int().min(1).max(99),
+          // Price in taka and weight in kg of ONE unit of this size; 0 when not set.
+          price: z.number().min(0).default(0),
+          kg: z.number().min(0).default(0),
         })
         .superRefine((item, ctx) => {
           if (item.typeRequired && !item.type) {
@@ -72,23 +85,74 @@ export type OrderSelection = Record<string, Record<string, OrderLine>>;
 
 type OrderableProduct = { id: string; name: string; types?: string[] };
 
+/** Taka per size, keyed by product id — or by type name for a product that has types. */
+export type PriceList = Record<string, Record<string, number>>;
+export type Pricing = { prices: PriceList; sizeKg: Record<string, number> };
+
+/** Price of one unit; 0 when the owner has not set one. Each size has its own price, never a fraction of another. */
+export function unitPrice(prices: PriceList, productId: string, type: string, size: string): number {
+  return prices[type || productId]?.[size] ?? 0;
+}
+
 /** Turns what is ticked in the form into order items; a typed product with no type ticked yields an item that fails validation. */
-export function selectionToItems(products: OrderableProduct[], selection: OrderSelection) {
+export function selectionToItems(
+  products: OrderableProduct[],
+  selection: OrderSelection,
+  pricing: Pricing = { prices: {}, sizeKg: {} },
+) {
+  const priced = (productId: string, type: string, size: string) => ({
+    price: unitPrice(pricing.prices, productId, type, size),
+    kg: pricing.sizeKg[size] ?? 0,
+  });
   return products.flatMap((product) => {
     const chosen = selection[product.id];
     if (!chosen) return [];
     if (!product.types) {
       const line = chosen[""];
-      return line ? [{ product: product.name, type: "", typeRequired: false, ...line }] : [];
+      return line
+        ? [{ product: product.name, type: "", typeRequired: false, ...line, ...priced(product.id, "", line.size) }]
+        : [];
     }
     const lines = product.types.flatMap((type) => {
       const line = chosen[type];
-      return line ? [{ product: product.name, type, typeRequired: true, ...line }] : [];
+      return line
+        ? [{ product: product.name, type, typeRequired: true, ...line, ...priced(product.id, type, line.size) }]
+        : [];
     });
     return lines.length > 0
       ? lines
-      : [{ product: product.name, type: "", typeRequired: true, size: "—", quantity: 1 }];
+      : [{ product: product.name, type: "", typeRequired: true, size: "—", quantity: 1, price: 0, kg: 0 }];
   });
+}
+
+export type DeliveryArea = { name: string; firstKg: number; extraPerKg: number };
+export type OrderTotals = {
+  subtotal: number;
+  weightKg: number;
+  chargedKg: number;
+  delivery: number;
+  total: number;
+};
+
+/** Whole kg the delivery is charged for: the order's weight rounded up, at least 1. */
+export function chargedKg(weightKg: number): number {
+  return Math.max(1, Math.ceil(weightKg - 1e-9));
+}
+
+/** First kg at the area's base charge, then a fixed amount for each further kg. */
+export function deliveryCharge(weightKg: number, area: DeliveryArea): number {
+  return area.firstKg + (chargedKg(weightKg) - 1) * area.extraPerKg;
+}
+
+/** Products subtotal, delivery charge and amount to pay; delivery is 0 until an area is chosen. */
+export function orderTotals(
+  items: { price: number; kg: number; quantity: number }[],
+  area: DeliveryArea | undefined,
+): OrderTotals {
+  const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  const weightKg = items.reduce((sum, item) => sum + item.kg * item.quantity, 0);
+  const delivery = area ? deliveryCharge(weightKg, area) : 0;
+  return { subtotal, weightKg, chargedKg: chargedKg(weightKg), delivery, total: subtotal + delivery };
 }
 
 /** "খেজুরের খাঁটি গুড় (খাঁটি পাটালি গুড়) — ১ কেজি × 2" */
@@ -120,10 +184,11 @@ export function fullAddress(order: Pick<Order, "area" | "thana" | "district">): 
 
 /**
  * The fields saved as one Google Sheet row per order. Product, type and size
- * hold one line per ordered item, in the same order; the field names must match
+ * hold one line per ordered item, in the same order; the amounts are plain taka
+ * numbers. The field names must match
  * the ones read in docs/google-sheet-apps-script.gs.
  */
-export function orderSheetFields(order: Order): Record<string, string> {
+export function orderSheetFields(order: Order, totals: OrderTotals): Record<string, string> {
   const perItem = (pick: (item: Order["items"][number]) => string) =>
     order.items.map(pick).join("\n");
   return {
@@ -134,6 +199,10 @@ export function orderSheetFields(order: Order): Record<string, string> {
     type: perItem((item) => item.type || "—"),
     size: perItem((item) => `${item.size} × ${item.quantity}`),
     note: order.note,
+    deliveryArea: order.deliveryArea,
+    subtotal: String(totals.subtotal),
+    deliveryCharge: String(totals.delivery),
+    total: String(totals.total),
   };
 }
 
@@ -143,13 +212,17 @@ export function orderSheetFields(order: Order): Record<string, string> {
  * order counts as sent when the request completes; false means it could not be
  * sent (no link set, offline, or no answer within the time limit).
  */
-export async function sendOrderToEndpoint(endpoint: string, order: Order): Promise<boolean> {
+export async function sendOrderToEndpoint(
+  endpoint: string,
+  order: Order,
+  totals: OrderTotals,
+): Promise<boolean> {
   if (!endpoint.trim()) return false;
   try {
     await fetch(endpoint, {
       method: "POST",
       mode: "no-cors",
-      body: new URLSearchParams(orderSheetFields(order)),
+      body: new URLSearchParams(orderSheetFields(order, totals)),
       signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
     });
     return true;

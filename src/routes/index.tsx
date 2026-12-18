@@ -32,7 +32,7 @@ import {
   STEPS,
   WHY,
 } from "@/config/site";
-import { toWhatsAppNumber, whatsAppLink } from "@/lib/order";
+import { formatTaka, toWhatsAppNumber, unitPrice, whatsAppLink } from "@/lib/order";
 import { fullUrl } from "@/lib/links";
 
 // All text, numbers, products and images come from src/config/site.ts.
@@ -246,6 +246,11 @@ function Index() {
                     <article
                       className={`relative flex h-full flex-col overflow-hidden rounded-3xl bg-card shadow-soft ${product.badge ? "ring-2 ring-primary" : "border border-border"}`}
                     >
+                      {product.inStock === false && (
+                        <span className="absolute left-4 top-4 z-10 rounded-full bg-foreground px-3.5 py-1 text-sm font-bold text-background shadow">
+                          {PRODUCTS_SECTION.outOfStock}
+                        </span>
+                      )}
                       {product.badge && (
                         <span className="absolute left-4 top-4 z-10 rounded-full bg-primary px-3.5 py-1 text-sm font-bold text-primary-foreground shadow">
                           ★ {product.badge}
@@ -267,13 +272,17 @@ function Index() {
                             {PRODUCTS_SECTION.sizesLabel}
                           </span>
                           {product.sizes.map((size) => {
-                            const price = PRICES[product.id]?.[size];
+                            // A typed product (gur) shows the price of the type picked below.
+                            const picked = product.types
+                              ? (cardType[product.id] ?? product.types[0] ?? "")
+                              : "";
+                            const price = unitPrice(PRICES, product.id, picked, size);
                             return (
                               <span
                                 key={size}
                                 className="rounded-full bg-secondary px-3 py-1 text-sm font-semibold text-secondary-foreground"
                               >
-                                {price ? `${size} — ${price}` : size}
+                                {price ? `${size} — ${formatTaka(price)}` : size}
                               </span>
                             );
                           })}
@@ -302,20 +311,41 @@ function Index() {
                                     }
                                   />
                                   {type}
+                                  {(() => {
+                                    const typePrice = unitPrice(
+                                      PRICES,
+                                      product.id,
+                                      type,
+                                      product.sizes[0] ?? "",
+                                    );
+                                    return typePrice ? ` — ${formatTaka(typePrice)}` : null;
+                                  })()}
                                 </label>
                               ))}
                             </div>
                           </fieldset>
                         )}
-                        <Button asChild size="pill" className="mt-6 w-full sm:mt-auto">
-                          <a
-                            href="#order"
-                            onClick={() => preselect(product.id)}
-                            aria-label={`${product.name} ${PRODUCTS_SECTION.orderButton}`}
+                        {product.inStock === false ? (
+                          <Button
+                            type="button"
+                            size="pill"
+                            disabled
+                            className="mt-6 w-full sm:mt-auto"
+                            aria-label={`${product.name} ${PRODUCTS_SECTION.outOfStock}`}
                           >
-                            {PRODUCTS_SECTION.orderButton}
-                          </a>
-                        </Button>
+                            {PRODUCTS_SECTION.outOfStock}
+                          </Button>
+                        ) : (
+                          <Button asChild size="pill" className="mt-6 w-full sm:mt-auto">
+                            <a
+                              href="#order"
+                              onClick={() => preselect(product.id)}
+                              aria-label={`${product.name} ${PRODUCTS_SECTION.orderButton}`}
+                            >
+                              {PRODUCTS_SECTION.orderButton}
+                            </a>
+                          </Button>
+                        )}
                       </div>
                     </article>
                   </Reveal>

@@ -54,7 +54,7 @@ function LineFields({
   onChange: (patch: Partial<OrderLine>) => void;
 }) {
   return (
-    <div className="grid grid-cols-2 gap-3">
+    <div className="grid grid-cols-[minmax(0,1fr)_5rem] gap-3">
       <label className="text-sm font-medium text-muted-foreground">
         {ORDER.size}
         <select

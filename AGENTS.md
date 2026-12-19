@@ -37,3 +37,4 @@ use the editor.
 - The logo is one image, `BRAND.logoImage`, rendered only through `LogoMark` in `src/components/site/Logo.tsx`; the favicon is `public/favicon.png` made from the same image. Why: one place to swap the logo.
 - A product with variants lists them in `types` on its `PRODUCTS` entry; the order selection is keyed product id -> type name ("" when the product has no types). Why: the owner adds a type by adding one line.
 - Outbound page links go through `fullUrl` in `src/lib/links.ts`. Why: an address pasted without https:// must not become a relative link.
+- Prices, size weights and delivery rates are numbers in `src/config/site.ts`; all money maths (unit price, delivery charge, totals) lives in `src/lib/order.ts` and the form only displays it. A typed product's prices are keyed by type name in `PRICES`. Why: the summary, the sheet row and the success message must show the same amounts.

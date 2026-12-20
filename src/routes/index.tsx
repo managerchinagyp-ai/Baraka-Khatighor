@@ -32,7 +32,14 @@ import {
   STEPS,
   WHY,
 } from "@/config/site";
-import { formatTaka, toWhatsAppNumber, unitPrice, whatsAppLink } from "@/lib/order";
+import {
+  formatKg,
+  formatTaka,
+  linePrice,
+  priceFor,
+  toWhatsAppNumber,
+  whatsAppLink,
+} from "@/lib/order";
 import { fullUrl } from "@/lib/links";
 
 // All text, numbers, products and images come from src/config/site.ts.
@@ -96,7 +103,7 @@ function Index() {
       if (current[key]) return prev;
       return {
         ...prev,
-        [productId]: { ...current, [key]: { size: product.sizes[0] ?? "", quantity: 1 } },
+        [productId]: { ...current, [key]: { kg: 1 } },
       };
     });
   };
@@ -268,24 +275,35 @@ function Index() {
                         <h3 className="text-2xl font-bold">{product.name}</h3>
                         <p className="mt-2 text-muted-foreground">{product.description}</p>
                         <div className="mt-4 flex flex-wrap items-center gap-2">
-                          <span className="text-sm font-medium text-muted-foreground">
-                            {PRODUCTS_SECTION.sizesLabel}
-                          </span>
-                          {product.sizes.map((size) => {
+                          {(() => {
                             // A typed product (gur) shows the price of the type picked below.
                             const picked = product.types
                               ? (cardType[product.id] ?? product.types[0] ?? "")
                               : "";
-                            const price = unitPrice(PRICES, product.id, picked, size);
+                            const price = priceFor(PRICES, product.id, picked);
+                            const chips = price?.perKg
+                              ? [0.5, 1].map(
+                                  (kg) => `${formatKg(kg)} — ${formatTaka(linePrice(price, kg))}`,
+                                )
+                              : (product.sizes ?? []);
                             return (
-                              <span
-                                key={size}
-                                className="rounded-full bg-secondary px-3 py-1 text-sm font-semibold text-secondary-foreground"
-                              >
-                                {price ? `${size} — ${formatTaka(price)}` : size}
-                              </span>
+                              <>
+                                <span className="text-sm font-medium text-muted-foreground">
+                                  {price?.perKg
+                                    ? PRODUCTS_SECTION.priceLabel
+                                    : PRODUCTS_SECTION.sizesLabel}
+                                </span>
+                                {chips.map((chip) => (
+                                  <span
+                                    key={chip}
+                                    className="rounded-full bg-secondary px-3 py-1 text-sm font-semibold text-secondary-foreground"
+                                  >
+                                    {chip}
+                                  </span>
+                                ))}
+                              </>
                             );
-                          })}
+                          })()}
                         </div>
                         {product.types && (
                           <fieldset className="mb-6 mt-4">
@@ -296,7 +314,7 @@ function Index() {
                               {product.types.map((type, typeIndex) => (
                                 <label
                                   key={type}
-                                  className="cursor-pointer rounded-full border border-input bg-background px-3.5 py-1.5 text-sm font-semibold transition-colors has-checked:border-primary has-checked:bg-primary has-checked:text-primary-foreground has-focus-visible:ring-2 has-focus-visible:ring-ring"
+                                  className="cursor-pointer rounded-2xl border border-input bg-background px-3.5 py-1.5 text-sm font-semibold transition-colors has-checked:border-primary has-checked:bg-primary has-checked:text-primary-foreground has-focus-visible:ring-2 has-focus-visible:ring-ring"
                                 >
                                   <input
                                     type="radio"
@@ -312,13 +330,17 @@ function Index() {
                                   />
                                   {type}
                                   {(() => {
-                                    const typePrice = unitPrice(
-                                      PRICES,
-                                      product.id,
-                                      type,
-                                      product.sizes[0] ?? "",
-                                    );
-                                    return typePrice ? ` — ${formatTaka(typePrice)}` : null;
+                                    const typePrice = priceFor(PRICES, product.id, type);
+                                    return typePrice?.perKg ? (
+                                      <span className="block text-xs font-medium opacity-90">
+                                        {[0.5, 1]
+                                          .map(
+                                            (kg) =>
+                                              `${formatKg(kg)} ${formatTaka(linePrice(typePrice, kg))}`,
+                                          )
+                                          .join(" · ")}
+                                      </span>
+                                    ) : null;
                                   })()}
                                 </label>
                               ))}

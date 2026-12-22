@@ -263,6 +263,74 @@ function Index() {
           </Reveal>
         </section>
 
+                {/* খেজুরের গুড়ের প্রি অর্ডার */}
+        {gurProduct && (
+          <section id="preorder" className="px-4 py-16 sm:py-20">
+            <div className="mx-auto max-w-6xl">
+              <Reveal className="rounded-[2rem] border-2 border-primary/40 bg-card p-6 shadow-lift sm:p-10">
+                <div className="text-center">
+                  <span className="inline-block rounded-full bg-primary px-4 py-1 text-sm font-bold text-primary-foreground">
+                    প্রি অর্ডার
+                  </span>
+                  <h2 className="mt-4 text-3xl font-bold leading-snug sm:text-4xl">
+                    খেজুরের খাঁটি গুড়ের প্রি অর্ডার চলছে
+                  </h2>
+                  <span
+                    className="mx-auto mt-3 block h-1 w-16 rounded-full bg-primary"
+                    aria-hidden="true"
+                  />
+                  <p className="mt-4 text-lg text-muted-foreground">
+                    গ্রামের খেজুর রসের খাঁটি গুড়, আগাম অর্ডার করে রাখুন।
+                  </p>
+                </div>
+                <ul className="mt-8 grid gap-5 sm:grid-cols-3">
+                  {(gurProduct.types ?? []).map((type) => {
+                    const price = priceFor(PRICES, gurProduct.id, type);
+                    return (
+                      <li key={type}>
+                        <article className="flex h-full flex-col overflow-hidden rounded-3xl border border-border bg-background shadow-soft">
+                          <img
+                            src={gurProduct.image}
+                            alt={type}
+                            loading="lazy"
+                            width={900}
+                            height={675}
+                            className="aspect-[4/3] w-full object-cover"
+                          />
+                          <div className="flex flex-1 flex-col p-5">
+                            <h3 className="text-xl font-bold">{type}</h3>
+                            {price?.perKg ? (
+                              <div className="mt-3 flex flex-wrap gap-2">
+                                {[0.5, 1].map((kg) => (
+                                  <span
+                                    key={kg}
+                                    className="rounded-full bg-secondary px-3 py-1 text-sm font-semibold text-secondary-foreground"
+                                  >
+                                    {formatKg(kg)} — {formatTaka(linePrice(price, kg))}
+                                  </span>
+                                ))}
+                              </div>
+                            ) : null}
+                            <Button asChild size="pill" className="mt-5 w-full sm:mt-auto">
+                              <a
+                                href="#order"
+                                onClick={() => preselectType(gurProduct.id, type)}
+                                aria-label={`${type} প্রি অর্ডার করতে চাপুন`}
+                              >
+                                প্রি অর্ডার করতে চাপুন
+                              </a>
+                            </Button>
+                          </div>
+                        </article>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </Reveal>
+            </div>
+          </section>
+        )}
+
         {/* 4. Products */}
         <section id="products" className="bg-secondary/50 px-4 py-16 sm:py-20">
           <div className="mx-auto max-w-6xl">

@@ -156,6 +156,7 @@ export const BRAND = {
    ৫) মেনু (NAV)
    -------------------------------------------------------------------------- */
 export const NAV = [
+     { label: "প্রি অর্ডার", href: "#preorder" },
   { label: "পণ্য", href: "#products" },
   { label: "কেন আমরা", href: "#why" },
   { label: "অর্ডার", href: "#order" },

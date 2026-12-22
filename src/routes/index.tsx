@@ -107,6 +107,21 @@ function Index() {
       };
     });
   };
+    // প্রি অর্ডার বাটন: অর্ডার ফর্মে ঠিক এই গুড়টা বেছে দেয়।
+  const preselectType = (productId: string, type: string) => {
+    setSelection((prev) => {
+      const current = prev[productId] ?? {};
+      if (current[type]) return prev;
+      return {
+        ...prev,
+        [productId]: { ...current, [type]: { kg: 1 } },
+      };
+    });
+  };
+
+  // গুড়ের পণ্যটা (যার তিন রকম ধরন আছে)।
+  const gurProduct = PRODUCTS.find((p) => p.types && p.types.length > 0);
+
 
   return (
     <div id="top" className="min-h-screen bg-background text-foreground">
@@ -218,6 +233,12 @@ function Index() {
                   </a>
                 </Button>
               </div>
+                            <a
+                href="#preorder"
+                className="mt-5 inline-flex items-center gap-2 rounded-full border-2 border-primary bg-card/90 px-5 py-2.5 text-base font-bold text-primary shadow-soft transition-transform hover:scale-105"
+              >
+                ★ খেজুরের গুড়ের প্রি অর্ডার চলছে →
+              </a>
             </div>
             <div className="animate-in fade-in zoom-in-95 mx-auto w-full max-w-sm duration-1000 md:max-w-md">
               <img

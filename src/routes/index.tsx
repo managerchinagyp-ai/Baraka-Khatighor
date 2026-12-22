@@ -288,7 +288,10 @@ function Index() {
                     const price = priceFor(PRICES, gurProduct.id, type);
                     return (
                       <li key={type}>
-                        <article className="flex h-full flex-col overflow-hidden rounded-3xl border border-border bg-background shadow-soft">
+                        <article className="relative flex h-full flex-col overflow-hidden rounded-3xl border border-border bg-background shadow-soft">
+                          <span className="absolute left-4 top-4 z-10 rounded-full bg-primary px-3.5 py-1 text-sm font-bold text-primary-foreground shadow">
+                  প্রি অর্ডার
+              </span>
                           <img
                             src={gurProduct.image}
                             alt={type}

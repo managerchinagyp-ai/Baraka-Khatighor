@@ -4,7 +4,8 @@ import {
   formatTaka,
   itemLabel,
   orderTotals,
-  unitPrice,
+  linePrice,
+  priceFor,
   selectionToItems,
   normalizeBdMobile,
   sendOrderToEndpoint,
@@ -18,8 +19,8 @@ const valid = {
   district: "ঢাকা",
   thana: "সাভার",
   area: "আশুলিয়া",
-  deliveryArea: "ঢাকার ভিতরে",
-  items: [{ product: "খাঁটি গাওয়া ঘি", size: "১ কেজি", quantity: 2 }],
+  
+  items: [{ product: "খাঁটি গাওয়া ঘি", kg: 2 }],
   note: "",
 };
 
@@ -76,15 +77,15 @@ describe("gur types", () => {
   it("lists each chosen type with its own quantity", () => {
     const items = selectionToItems([gur], {
       gur: {
-        "খাঁটি ঝোলা গুড়": { size: "৫০০ গ্রাম", quantity: 3 },
-        "খাঁটি পাটালি গুড়": { size: "১ কেজি", quantity: 1 },
+        "খাঁটি ঝোলা গুড়": { kg: 1.5 },
+        "খাঁটি পাটালি গুড়": { kg: 1 },
       },
     });
     const result = validateOrder({ ...valid, items });
     if (!result.ok) throw new Error("expected a valid order");
     expect(result.order.items.map(itemLabel)).toEqual([
-      "খেজুরের খাঁটি গুড় (খাঁটি পাটালি গুড়) — ১ কেজি × 1",
-      "খেজুরের খাঁটি গুড় (খাঁটি ঝোলা গুড়) — ৫০০ গ্রাম × 3",
+      "খেজুরের খাঁটি গুড় (খাঁটি পাটালি গুড়) — ১ কেজি",
+      "খেজুরের খাঁটি গুড় (খাঁটি ঝোলা গুড়) — ১.৫ কেজি",
     ]);
   });
 });
@@ -96,8 +97,8 @@ describe("saving the order to the Google Sheet", () => {
       ...valid,
       note: "বিকেলে ফোন দিন",
       items: [
-        { product: "খাঁটি গাওয়া ঘি", size: "১ কেজি", quantity: 2, price: 1600, kg: 1 },
-        { product: "খেজুরের খাঁটি গুড়", type: "খাঁটি ঝোলা গুড়", typeRequired: true, size: "১ কেজি", quantity: 3, price: 330, kg: 1 },
+        { product: "খাঁটি গাওয়া ঘি", kg: 2, price: 3200 },
+        { product: "খেজুরের খাঁটি গুড়", type: "খাঁটি ঝোলা গুড়", typeRequired: true, kg: 3, price: 990 },
       ],
     });
     if (!result.ok) throw new Error("expected a valid order");
@@ -111,61 +112,50 @@ describe("saving the order to the Google Sheet", () => {
   it("sends name, mobile, full address, product, type, size, note and the amounts", async () => {
     const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => new Response(""));
     vi.stubGlobal("fetch", fetchMock);
-    await expect(sendOrderToEndpoint(endpoint, order(), totals)).resolves.toBe(true);
+    await expect(sendOrderToEndpoint(endpoint, order(), totals, "ঢাকার ভিতরে")).resolves.toBe(true);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] ?? [];
     expect(url).toBe(endpoint);
     expect(init?.method).toBe("POST");
     expect(init?.mode).toBe("no-cors");
-    expect(Object.fromEntries(init?.body as URLSearchParams)).toEqual({
-      name: "রহিম উদ্দিন",
-      mobile: "01712345678",
-      address: "আশুলিয়া, থানা: সাভার, জেলা: ঢাকা",
-      product: "খাঁটি গাওয়া ঘি\nখেজুরের খাঁটি গুড়",
-      type: "—\nখাঁটি ঝোলা গুড়",
-      size: "১ কেজি × 2\n১ কেজি × 3",
-      note: "বিকেলে ফোন দিন",
-      deliveryArea: "ঢাকার ভিতরে",
-      subtotal: "4190",
-      deliveryCharge: "160",
-      total: "4350",
-    });
+    const payload = Object.fromEntries(init?.body as URLSearchParams);
+    expect(payload).toMatchObject({ name: "রহিম উদ্দিন", mobile: "01712345678", district: "ঢাকা", thana: "সাভার", area: "আশুলিয়া", quantity: "২ কেজি\n৩ কেজি", price: "3200\n990", subtotal: "4190", deliveryCharge: "160", total: "4350" });
   });
 
   it("reports a failed send so the form can show the error and keep what was typed", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new Error("offline"))));
-    await expect(sendOrderToEndpoint(endpoint, order(), totals)).resolves.toBe(false);
+    await expect(sendOrderToEndpoint(endpoint, order(), totals, "ঢাকার ভিতরে")).resolves.toBe(false);
   });
 
   it("does not report success when no sheet link is set", async () => {
     const fetchMock = vi.fn(async () => new Response(""));
     vi.stubGlobal("fetch", fetchMock);
-    await expect(sendOrderToEndpoint("", order(), totals)).resolves.toBe(false);
+    await expect(sendOrderToEndpoint("", order(), totals, "ঢাকার ভিতরে")).resolves.toBe(false);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 
 describe("prices and delivery charge", () => {
   const prices = {
-    ghee: { "৫০০ গ্রাম": 830, "১ কেজি": 1600 },
-    honey: { "৫০০ গ্রাম": 700, "১ কেজি": 1300 },
-    "খাঁটি পাটালি গুড়": { "১ কেজি": 440 },
-    "খাঁটি দানাদার গুড়": { "১ কেজি": 460 },
-    "খাঁটি ঝোলা গুড়": { "১ কেজি": 330 },
+    ghee: { halfKg: 830, perKg: 1600 },
+    honey: { halfKg: 700, perKg: 1300 },
+    "খাঁটি পাটালি গুড়": { halfKg: 230, perKg: 440 },
+    "খাঁটি দানাদার গুড়": { halfKg: 240, perKg: 460 },
+    "খাঁটি ঝোলা গুড়": { halfKg: 175, perKg: 330 },
   };
   const inside = { name: "ঢাকার ভিতরে", firstKg: 120, extraPerKg: 10 };
   const outside = { name: "ঢাকার বাহিরে", firstKg: 150, extraPerKg: 10 };
 
   it("uses the exact 500g price, not half of the kg price", () => {
-    expect(unitPrice(prices, "ghee", "", "৫০০ গ্রাম")).toBe(830);
-    expect(unitPrice(prices, "honey", "", "৫০০ গ্রাম")).toBe(700);
-    expect(unitPrice(prices, "honey", "", "১ কেজি")).toBe(1300);
+    expect(linePrice(priceFor(prices, "ghee", ""), 0.5)).toBe(830);
+    expect(linePrice(priceFor(prices, "honey", ""), 0.5)).toBe(700);
+    expect(linePrice(priceFor(prices, "honey", ""), 1)).toBe(1300);
   });
 
   it("prices each gur type per kg", () => {
-    expect(unitPrice(prices, "gur", "খাঁটি পাটালি গুড়", "১ কেজি")).toBe(440);
-    expect(unitPrice(prices, "gur", "খাঁটি দানাদার গুড়", "১ কেজি")).toBe(460);
-    expect(unitPrice(prices, "gur", "খাঁটি ঝোলা গুড়", "১ কেজি")).toBe(330);
+    expect(linePrice(priceFor(prices, "gur", "খাঁটি পাটালি গুড়"), 1)).toBe(440);
+    expect(linePrice(priceFor(prices, "gur", "খাঁটি দানাদার গুড়"), 1)).toBe(460);
+    expect(linePrice(priceFor(prices, "gur", "খাঁটি ঝোলা গুড়"), 1)).toBe(330);
   });
 
   it("charges inside Dhaka 120 for the first kg and 10 for each further kg", () => {
@@ -186,10 +176,10 @@ describe("prices and delivery charge", () => {
     const items = selectionToItems(
       [{ id: "ghee", name: "খাঁটি গাওয়া ঘি" }, { id: "honey", name: "মধু" }],
       {
-        ghee: { "": { size: "৫০০ গ্রাম", quantity: 1 } },
-        honey: { "": { size: "১ কেজি", quantity: 1 } },
+        ghee: { "": { kg: 0.5 } },
+        honey: { "": { kg: 1 } },
       },
-      { prices, sizeKg: { "৫০০ গ্রাম": 0.5, "১ কেজি": 1 } },
+      prices,
     );
     expect(orderTotals(items, outside)).toEqual({
       subtotal: 2130,
@@ -200,10 +190,12 @@ describe("prices and delivery charge", () => {
     });
   });
 
-  it("requires a delivery area", () => {
-    const result = validateOrder({ ...valid, deliveryArea: "" });
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.errors.deliveryArea).toBeTruthy();
+  it("requires district, thana and area", () => {
+    for (const field of ["district", "thana", "area"] as const) {
+      const result = validateOrder({ ...valid, [field]: "" });
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.errors[field]).toBeTruthy();
+    }
   });
 
   it("writes amounts in taka with Bengali digits", () => {

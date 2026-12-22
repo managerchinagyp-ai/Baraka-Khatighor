@@ -1,4 +1,4 @@
-import { useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
+import { useEffect, useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import { CircleCheck, LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -7,7 +7,8 @@ import {
   ORDER,
   PRICES,
   PRODUCTS,
-  SIZE_KG,
+  ADDRESS_DATA_URL,
+  QUICK_KG,
   type Product,
 } from "@/config/site";
 import {
@@ -17,7 +18,11 @@ import {
   selectionToItems,
   sendOrderToEndpoint,
   toBengaliDigits,
-  unitPrice,
+  linePrice,
+  priceFor,
+  parseKg,
+  formatKg,
+  deliveryAreaFor,
   validateOrder,
   type OrderErrors,
   type OrderLine,
@@ -39,60 +44,28 @@ function FieldError({ id, message }: { id: string; message: string | undefined }
   );
 }
 
-/** Size and quantity pickers for one order line; `name` labels them for screen readers. */
-function LineFields({
-  product,
-  type,
-  name,
-  line,
-  onChange,
-}: {
-  product: Product;
-  type: string;
-  name: string;
-  line: OrderLine;
+/** Quantity in kg for one product line. */
+function LineFields({ product, type, name, line, onChange }: {
+  product: Product; type: string; name: string; line: OrderLine;
   onChange: (patch: Partial<OrderLine>) => void;
 }) {
-  return (
-    <div className="grid grid-cols-[minmax(0,1fr)_5rem] gap-3">
-      <label className="text-sm font-medium text-muted-foreground">
-        {ORDER.size}
-        <select
-          aria-label={`${name} ${ORDER.size}`}
-          value={line.size}
-          onChange={(e) => onChange({ size: e.target.value })}
-          className={fieldClass}
-        >
-          {product.sizes.map((size) => {
-            const price = unitPrice(PRICES, product.id, type, size);
-            return (
-              <option key={size} value={size}>
-                {price ? `${size} — ${formatTaka(price)}` : size}
-              </option>
-            );
-          })}
-        </select>
-      </label>
-      <label className="text-sm font-medium text-muted-foreground">
-        {ORDER.quantity}
-        <input
-          type="number"
-          inputMode="numeric"
-          min={1}
-          max={99}
-          aria-label={`${name} ${ORDER.quantity}`}
-          value={line.quantity}
-          onChange={(e) => {
-            const parsed = Math.trunc(Number(e.target.value));
-            onChange({
-              quantity: Number.isFinite(parsed) ? Math.min(99, Math.max(1, parsed)) : 1,
-            });
-          }}
-          className={fieldClass}
-        />
-      </label>
+  const [typed, setTyped] = useState(String(line.kg));
+  const [rounded, setRounded] = useState(false);
+  useEffect(() => setTyped(String(line.kg)), [line.kg]);
+  const change = (kg: number) => { setTyped(String(kg)); setRounded(false); onChange({ kg }); };
+  return <div className="space-y-2">
+    <label className="text-sm font-medium text-muted-foreground">{ORDER.quantity}</label>
+    <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2">
+      <Button type="button" variant="outline" aria-label={`${name} ${ORDER.quantityLess}`} disabled={line.kg <= 0.5} onClick={() => change(Math.max(0.5, line.kg - 0.5))}>−</Button>
+      <input type="text" inputMode="decimal" aria-label={`${name} ${ORDER.quantity}`} value={typed} className={fieldClass}
+        onChange={(e) => { setTyped(e.target.value); const result = parseKg(e.target.value); if (result) { onChange({ kg: result.kg }); setRounded(result.rounded); } }}
+        onBlur={() => setTyped(String(line.kg))} />
+      <Button type="button" variant="outline" aria-label={`${name} ${ORDER.quantityMore}`} onClick={() => change(line.kg + 0.5)}>+</Button>
     </div>
-  );
+    <div className="flex flex-wrap gap-2">{QUICK_KG.map((kg) => <Button type="button" key={kg} variant="outline" aria-label={`${name} ${formatKg(kg)}`} onClick={() => change(kg)}>{formatKg(kg)}</Button>)}</div>
+    {rounded && <p className="text-sm text-muted-foreground">{ORDER.quantityRounded.replace("{kg}", formatKg(line.kg))}</p>}
+    <p className="text-sm font-semibold">{ORDER.linePrice} {formatTaka(linePrice(priceFor(PRICES, product.id, type), line.kg))}</p>
+  </div>;
 }
 
 const emptyFields = {
@@ -101,13 +74,12 @@ const emptyFields = {
   district: "",
   thana: "",
   area: "",
-  deliveryArea: "",
   note: "",
 };
 
 // Out-of-stock products are left out of the form.
 const AVAILABLE = PRODUCTS.filter((product) => product.inStock !== false);
-const PRICING = { prices: PRICES, sizeKg: SIZE_KG };
+
 
 function SummaryRow({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
   return (
@@ -128,6 +100,21 @@ export function OrderForm({
   setSelection: Dispatch<SetStateAction<Selection>>;
 }) {
   const [fields, setFields] = useState(emptyFields);
+  const [addresses, setAddresses] = useState<Record<string, Record<string, string[]>>>({});
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch(ADDRESS_DATA_URL, { signal: controller.signal })
+      .then((r) => { if (!r.ok) throw new Error("address list"); return r.json(); })
+      .then((data: Record<string, Record<string, string[]>>) => setAddresses(data))
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
+  const thanas = [...new Set([
+    ...Object.keys(addresses[fields.district] ?? {}),
+    ...(fields.district === DELIVERY.dhakaDistrict ? DELIVERY.dhakaCityThanas : []),
+  ])].sort((a, b) => a.localeCompare(b, "bn"));
+  const areas = addresses[fields.district]?.[fields.thana] ?? [];
+
   const [errors, setErrors] = useState<OrderErrors>({});
   const [sent, setSent] = useState<{ items: string[]; total: number } | null>(null);
   const [sending, setSending] = useState(false);
@@ -136,10 +123,7 @@ export function OrderForm({
   const setField = (key: keyof typeof emptyFields, value: string) =>
     setFields((prev) => ({ ...prev, [key]: value }));
 
-  const firstLine = (product: Product): OrderLine => ({
-    size: product.sizes[0] ?? "",
-    quantity: 1,
-  });
+  const firstLine = (_product: Product): OrderLine => ({ kg: 1 });
 
   const toggleProduct = (product: Product) =>
     setSelection((prev) => {
@@ -166,9 +150,9 @@ export function OrderForm({
     });
 
   // What is ticked right now, priced — feeds both the live summary and the order that is sent.
-  const items = selectionToItems(AVAILABLE, selection, PRICING);
+  const items = selectionToItems(AVAILABLE, selection, PRICES);
   const summaryItems = items.filter((item) => !item.typeRequired || item.type);
-  const area = DELIVERY.areas.find((option) => option.name === fields.deliveryArea);
+  const area = deliveryAreaFor(fields.district, fields.thana, DELIVERY);
   const liveTotals = orderTotals(summaryItems, area);
 
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -185,7 +169,7 @@ export function OrderForm({
     const totals = orderTotals(result.order.items, area);
     setErrors({});
     setSending(true);
-    const delivered = await sendOrderToEndpoint(FORM_ENDPOINT, result.order, totals);
+    const delivered = await sendOrderToEndpoint(FORM_ENDPOINT, result.order, totals, area?.name ?? "");
     setSending(false);
     if (!delivered) {
       setFailed(true); // what the customer typed stays in the form
@@ -271,36 +255,24 @@ export function OrderForm({
 
       <fieldset>
         <legend className={labelClass}>{ORDER.address}</legend>
-        <div className="mt-3 grid gap-5 sm:grid-cols-3">
-          {text("district", ORDER.district, { maxLength: 60 })}
-          {text("thana", ORDER.thana, { maxLength: 60 })}
-          {text("area", ORDER.area, { maxLength: 200 })}
+        <div className="mt-3 grid gap-5">
+          <div><label htmlFor="order-district" className={labelClass}>{ORDER.district}</label>
+            <select id="order-district" value={fields.district} className={fieldClass} onChange={(e) => setFields((p) => ({ ...p, district: e.target.value, thana: "", area: "" }))}>
+              <option value="">{ORDER.districtPlaceholder}</option>{Object.keys(addresses).map((district) => <option key={district}>{district}</option>)}
+            </select><FieldError id="order-district-error" message={errors.district} />
+          </div>
+          <div><label htmlFor="order-thana" className={labelClass}>{ORDER.thana}</label>
+            <select id="order-thana" disabled={!fields.district} value={fields.thana} className={fieldClass} onChange={(e) => setFields((p) => ({ ...p, thana: e.target.value, area: "" }))}>
+              <option value="">{fields.district ? ORDER.thanaPlaceholder : ORDER.thanaWaiting}</option>{thanas.map((thana) => <option key={thana}>{thana}</option>)}
+            </select><FieldError id="order-thana-error" message={errors.thana} />
+          </div>
+          <div><label htmlFor="order-area" className={labelClass}>{ORDER.area}</label>
+            {areas.length ? <select id="order-area" value={fields.area} className={fieldClass} onChange={(e) => setField("area", e.target.value)}>
+              <option value="">{ORDER.areaPlaceholder}</option>{areas.map((area) => <option key={area}>{area}</option>)}
+            </select> : <input id="order-area" disabled={!fields.thana} value={fields.area} className={fieldClass} maxLength={200} placeholder={fields.thana ? ORDER.areaTyped : ORDER.areaWaiting} onChange={(e) => setField("area", e.target.value)} />}
+            <FieldError id="order-area-error" message={errors.area} />
+          </div>
         </div>
-      </fieldset>
-
-      <fieldset>
-        <legend className={labelClass}>{ORDER.deliveryArea}</legend>
-        <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          {DELIVERY.areas.map((option, index) => (
-            <label
-              key={option.name}
-              className={`flex cursor-pointer items-center gap-3 rounded-2xl border px-4 py-3.5 text-base font-medium transition-colors ${fields.deliveryArea === option.name ? "border-primary bg-secondary/60" : "border-input bg-background"}`}
-            >
-              <input
-                id={index === 0 ? "order-deliveryArea" : undefined}
-                type="radio"
-                name="deliveryArea"
-                value={option.name}
-                checked={fields.deliveryArea === option.name}
-                onChange={() => setField("deliveryArea", option.name)}
-                aria-describedby={errors.deliveryArea ? "order-deliveryArea-error" : undefined}
-                className="size-5 shrink-0 accent-primary"
-              />
-              {option.name}
-            </label>
-          ))}
-        </div>
-        <FieldError id="order-deliveryArea-error" message={errors.deliveryArea} />
       </fieldset>
 
       <fieldset>
@@ -381,7 +353,7 @@ export function OrderForm({
 
       <div>
         <label htmlFor="order-note" className={labelClass}>
-          {ORDER.note}
+          {ORDER.note} {ORDER.optional}
         </label>
         <textarea
           id="order-note"
@@ -415,7 +387,7 @@ export function OrderForm({
                   className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3"
                 >
                   <span className="min-w-0">{itemLabel(item)}</span>
-                  <span className="font-semibold">{formatTaka(item.price * item.quantity)}</span>
+                  <span className="font-semibold">{formatTaka(item.price)}</span>
                 </li>
               ))}
             </ul>

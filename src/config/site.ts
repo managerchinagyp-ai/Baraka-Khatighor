@@ -175,7 +175,7 @@ export const HERO = {
   orderButton: "এখনই অর্ডার করুন",
   whatsappButton: "হোয়াটসঅ্যাপে মেসেজ করুন",
   backgroundImage: heroBackground,
-  sideImage: gheeImage,
+  sideImage: heroSideImage,
   sideImageAlt: "মাটির বাটিতে দানাদার খাঁটি গাওয়া ঘি",
 };
 

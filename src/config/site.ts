@@ -13,6 +13,7 @@ import mustardOilImage from "@/assets/mustard-oil.webp";
 import honeyImage from "@/assets/honey.webp";
 import gurImage from "@/assets/gur.webp";
 import logoAsset from "@/assets/baraka-logo.webp.asset.json";
+import heroSideImage from "@/assets/hero-side.webp";
 
 /* --------------------------------------------------------------------------
    ১) দামের তালিকা (PRICES) — সব দাম টাকায়, শুধু সংখ্যা লিখুন

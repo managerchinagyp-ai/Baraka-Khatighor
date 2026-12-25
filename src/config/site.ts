@@ -136,7 +136,7 @@ export const CONTACT = {
    (স্ক্রিপ্টের কোড আছে: docs/google-sheet-apps-script.gs)
    -------------------------------------------------------------------------- */
 export const FORM_ENDPOINT =
-  "https://script.google.com/macros/s/AKfycby1ho6W4zs-v306VCJRFu9zkSGXHKDpDHnT_P7Ji4Ws3qtD_Wq4W4Jq8GRAj0f7moLv/exec"; // 👈 এখানে Google Sheet-এর Web app URL পেস্ট করুন (PASTE WEB APP URL HERE)
+  "https://script.google.com/macros/s/AKfycbyyJfmEgHWGz__ugjo7E1Z3E1V2h2xZ_LR6kQaPi7O14OVH7_WDnxzlCr6IVeEqRc60/exec"; // 👈 এখানে Google Sheet-এর Web app URL পেস্ট করুন (PASTE WEB APP URL HERE)
 
 /* --------------------------------------------------------------------------
    ৪) ব্র্যান্ড ও লোগো (BRAND)
